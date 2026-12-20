@@ -1,4 +1,4 @@
-.PHONY: test run install
+.PHONY: test run install lint format format-check check
 
 test:
 	env -u PYTHONPATH uv run --locked python -m pytest -v
@@ -8,3 +8,14 @@ run:
 
 install:
 	env -u PYTHONPATH uv sync --locked
+
+lint:
+	uv run --locked ruff check .
+
+format:
+	uv run --locked ruff format .
+
+format-check:
+	uv run --locked ruff format --check .
+
+check: lint format-check test
