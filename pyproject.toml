@@ -3,4 +3,7 @@ name = "cloudops"
 version = "0.1.0"
 description = "A self-hosted uptime monitoring service and DevOps lab"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.3",
+    "uvicorn>=0.58.0",
+]
