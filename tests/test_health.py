@@ -1,4 +1,5 @@
 import asyncio
+from http import HTTPStatus
 
 from httpx import ASGITransport, AsyncClient
 
