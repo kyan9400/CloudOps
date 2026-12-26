@@ -66,6 +66,8 @@ async def monitor(
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--warehouse-host", default="127.0.0.1")
+    parser.add_argument("--metrics-host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8001)
     parser.add_argument(
         "--interval", type=int, default=30, help="seconds between checks"
@@ -87,10 +89,10 @@ async def main():
         parser.error("interval and count must be positive")
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
-    target = f"http://127.0.0.1:{args.port}"
+    target = f"http://{args.warehouse_host}:{args.port}"
     if metrics:
         server, thread = start_http_server(
-            args.metrics_port, addr="127.0.0.1", registry=metrics.registry
+            args.metrics_port, addr=args.metrics_host, registry=metrics.registry
         )
     try:
         with closing(open_database(args.db)) as db:

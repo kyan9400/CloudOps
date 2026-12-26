@@ -1,6 +1,8 @@
 **
 !pyproject.toml
 !uv.lock
+!warehouse/
+!warehouse/**/*.py
 !app/
 !app/**/*.py
 **/__pycache__/
