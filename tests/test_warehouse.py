@@ -60,3 +60,29 @@ def test_reject_invalid_scans():
         {"status": "received"},
     ):
         assert submit_scan(**changes).status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def get_parcel(barcode):
+    async def fetch():
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            return await client.get(f"/parcels/{barcode}")
+
+    return asyncio.run(fetch())
+
+
+def test_get_parcel_returns_latest_matching_receipt():
+    first = submit_scan(barcode="000789").json()
+    assert get_parcel("000789").json() == first
+    latest = submit_scan(barcode="000789", scanner_id="SCN-02").json()
+    submit_scan(barcode="789")
+    response = get_parcel("000789")
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == latest
+
+
+def test_get_unknown_parcel():
+    response = get_parcel("NOT-REGISTERED")
+    assert response.status_code == HTTPStatus.NOT_FOUND
+    assert response.json() == {"detail": "Parcel not found"}
