@@ -14,7 +14,7 @@ def test_health():
         ) as client:
             response = await client.get("/health")
 
-        assert response.status_code == 200
+        assert response.status_code == HTTPStatus.OK
         assert response.json() == {"status": "ok"}
 
     asyncio.run(check_health())
