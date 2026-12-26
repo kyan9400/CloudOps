@@ -86,3 +86,27 @@ def test_get_unknown_parcel():
     response = get_parcel("NOT-REGISTERED")
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert response.json() == {"detail": "Parcel not found"}
+
+
+def test_silent_data_loss(monkeypatch):
+    from uuid import UUID, uuid4
+
+    existing = uuid4().hex
+    original = submit_scan(barcode=existing).json()
+    fresh = uuid4().hex
+
+    with monkeypatch.context() as fault:
+        fault.setenv("WAREHOUSE_SIMULATE_DATA_LOSS", "1")
+        response = submit_scan(barcode=fresh)
+        assert response.status_code == HTTPStatus.CREATED
+        assert response.json()["barcode"] == fresh
+        assert get_parcel(fresh).status_code == HTTPStatus.NOT_FOUND
+        assert UUID(response.json()["scan_id"]) not in scans
+
+        repeated = submit_scan(barcode=existing)
+        assert repeated.status_code == HTTPStatus.CREATED
+        assert repeated.json()["scan_id"] != original["scan_id"]
+        assert get_parcel(existing).json() == original
+
+    retry = submit_scan(barcode=fresh)
+    assert get_parcel(fresh).json() == retry.json()

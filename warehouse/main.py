@@ -1,3 +1,4 @@
+import os
 from http import HTTPStatus
 from uuid import UUID
 
@@ -20,6 +21,10 @@ def health_check():
 @app.post("/scans", status_code=HTTPStatus.CREATED)
 def register_scan(scan: ScanRequest) -> ScanReceipt:
     receipt = ScanReceipt(**scan.model_dump())
+    # Demo fault: acknowledge the scan without updating either inventory index.
+    if os.getenv("WAREHOUSE_SIMULATE_DATA_LOSS") == "1":
+        return receipt
+
     scans[receipt.scan_id] = receipt
     latest_scan_ids[receipt.barcode] = receipt.scan_id
     return receipt
