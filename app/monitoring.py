@@ -1,11 +1,15 @@
 from dataclasses import dataclass
+from time import perf_counter
 
 import httpx
 
 
 @dataclass(frozen=True)
 class CheckResult:
+    """Elapsed time covers the request through receipt of response headers."""
+
     status_code: int
+    response_time_ms: float
 
     @property
     def healthy(self) -> bool:
@@ -19,5 +23,9 @@ def is_healthy_status(status_code: int) -> bool:
 
 async def check_url(client: httpx.AsyncClient, url: str) -> CheckResult:
     """Check one trusted URL. Transport errors propagate to the caller."""
+    started = perf_counter()
     async with client.stream("GET", url, follow_redirects=False) as response:
-        return CheckResult(status_code=response.status_code)
+        elapsed_ms = (perf_counter() - started) * 1000
+        return CheckResult(
+            status_code=response.status_code, response_time_ms=elapsed_ms
+        )

@@ -43,3 +43,21 @@ def test_check_url(code, healthy):
     result = asyncio.run(probe())
     assert result.status_code == code
     assert result.healthy is healthy
+
+
+@pytest.mark.parametrize("code", [200, 503])
+def test_response_time_in_milliseconds(monkeypatch, code):
+    now = 10.0
+    monkeypatch.setattr("app.monitoring.perf_counter", lambda: now)
+
+    def respond(request):
+        nonlocal now
+        now += 0.125
+        return httpx.Response(code)
+
+    async def probe():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            return await check_url(client, "https://service.test/health")
+
+    result = asyncio.run(probe())
+    assert result.response_time_ms == pytest.approx(125.0)
