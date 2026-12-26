@@ -7,8 +7,10 @@ from contextlib import closing
 from datetime import UTC, datetime
 
 import httpx
+from prometheus_client import start_http_server
 
 from app.incidents import open_database, open_failures, record_event
+from app.metrics import MonitorMetrics
 from app.synthetic import check_warehouse
 
 FAILURE_THRESHOLD = 3
@@ -21,8 +23,11 @@ async def monitor(
     *,
     db: sqlite3.Connection | None = None,
     target: str = "demo",
+    metrics: MonitorMetrics | None = None,
 ):
     failures = open_failures(db, target) if db is not None else 0
+    if metrics:
+        metrics.active.set(int(failures >= FAILURE_THRESHOLD))
     completed = 0
     while count is None or completed < count:
         result = await check_warehouse(client)
@@ -40,8 +45,11 @@ async def monitor(
                 event = "ongoing"
 
         now = datetime.now(UTC)
+        recovery = None
         if db is not None:
-            record_event(db, target, event, result.outcome, failures, now)
+            recovery = record_event(db, target, event, result.outcome, failures, now)
+        if metrics:
+            metrics.observe(result, failures >= FAILURE_THRESHOLD, recovery)
 
         print(
             now.isoformat(timespec="seconds"),
@@ -64,17 +72,44 @@ async def main():
     )
     parser.add_argument("--count", type=int, help="stop after this many checks")
     parser.add_argument("--db", default="incidents.sqlite3", help="SQLite history file")
+    parser.add_argument(
+        "--metrics-port", type=int, help="Expose local Prometheus metrics on this port"
+    )
     args = parser.parse_args()
+    metrics = None
+    if args.metrics_port is not None:
+        if not 1 <= args.metrics_port <= 65535 or args.metrics_port == args.port:
+            parser.error(
+                "Choose a valid metrics port different from the warehouse port"
+            )
+        metrics = MonitorMetrics()
     if args.interval < 1 or (args.count is not None and args.count < 1):
         parser.error("interval and count must be positive")
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     target = f"http://127.0.0.1:{args.port}"
-    with closing(open_database(args.db)) as db:
-        async with httpx.AsyncClient(
-            base_url=target, timeout=5, trust_env=False
-        ) as client:
-            await monitor(client, args.interval, args.count, db=db, target=target)
+    if metrics:
+        server, thread = start_http_server(
+            args.metrics_port, addr="127.0.0.1", registry=metrics.registry
+        )
+    try:
+        with closing(open_database(args.db)) as db:
+            async with httpx.AsyncClient(
+                base_url=target, timeout=5, trust_env=False
+            ) as client:
+                await monitor(
+                    client,
+                    args.interval,
+                    args.count,
+                    db=db,
+                    target=target,
+                    metrics=metrics,
+                )
+    finally:
+        if metrics:
+            server.shutdown()
+            server.server_close()
+            thread.join()
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ def record_event(
     reason: str,
     failures: int,
     now: datetime,
-) -> None:
+) -> float | None:
     with db:
         if event == "incident_opened":
             db.execute(
@@ -65,3 +65,5 @@ def record_event(
                     "UPDATE incidents SET recovered_at = ?, duration_seconds = ? WHERE id = ?",
                     (now.isoformat(), duration, row[0]),
                 )
+                return duration
+    return None
