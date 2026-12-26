@@ -110,3 +110,15 @@ def test_silent_data_loss(monkeypatch):
 
     retry = submit_scan(barcode=fresh)
     assert get_parcel(fresh).json() == retry.json()
+
+
+def test_synthetic_retention_preserves_regular_scans(monkeypatch):
+    from warehouse import main
+
+    monkeypatch.setattr(main, "SYNTHETIC_LIMIT", 2)
+    regular = submit_scan(barcode="REGULAR").json()
+    for barcode in ("SYN-a", "SYN-b", "SYN-c"):
+        submit_scan(barcode=barcode, warehouse_id="WH-DEMO", scanner_id="CLOUDOPS")
+    assert get_parcel("SYN-a").status_code == 404
+    assert get_parcel("SYN-b").status_code == 200
+    assert get_parcel("REGULAR").json() == regular

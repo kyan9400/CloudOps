@@ -1,4 +1,5 @@
 import os
+from collections import deque
 from http import HTTPStatus
 from uuid import UUID
 
@@ -9,6 +10,8 @@ from warehouse.schemas import ScanReceipt, ScanRequest
 app = FastAPI(title="Warehouse API", version="0.1.0")
 
 
+SYNTHETIC_LIMIT = 100
+synthetic_ids: deque[UUID] = deque()
 scans: dict[UUID, ScanReceipt] = {}
 latest_scan_ids: dict[str, UUID] = {}
 
@@ -19,7 +22,7 @@ def health_check():
 
 
 @app.post("/scans", status_code=HTTPStatus.CREATED)
-def register_scan(scan: ScanRequest) -> ScanReceipt:
+async def register_scan(scan: ScanRequest) -> ScanReceipt:
     receipt = ScanReceipt(**scan.model_dump())
     # Demo fault: acknowledge the scan without updating either inventory index.
     if os.getenv("WAREHOUSE_SIMULATE_DATA_LOSS") == "1":
@@ -27,11 +30,21 @@ def register_scan(scan: ScanRequest) -> ScanReceipt:
 
     scans[receipt.scan_id] = receipt
     latest_scan_ids[receipt.barcode] = receipt.scan_id
+    if (
+        receipt.scanner_id == "CLOUDOPS"
+        and receipt.warehouse_id == "WH-DEMO"
+        and receipt.barcode.startswith("SYN-")
+    ):
+        synthetic_ids.append(receipt.scan_id)
+        while len(synthetic_ids) > SYNTHETIC_LIMIT:
+            old = scans.pop(synthetic_ids.popleft())
+            if latest_scan_ids.get(old.barcode) == old.scan_id:
+                del latest_scan_ids[old.barcode]
     return receipt
 
 
 @app.get("/parcels/{barcode}")
-def get_parcel(barcode: str) -> ScanReceipt:
+async def get_parcel(barcode: str) -> ScanReceipt:
     """Return the most recently registered scan for this barcode."""
     scan_id = latest_scan_ids.get(barcode)
     if scan_id is None:
