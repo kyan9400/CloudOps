@@ -133,6 +133,18 @@ def lab_ready():
         return False
 
 
+def verified_image(rid, attempt, head):
+    jobs = api(f"actions/runs/{rid}/attempts/{attempt}/jobs")["jobs"]
+    published = [
+        j for j in jobs if j["name"] == PUBLISH and j["conclusion"] == "success"
+    ]
+    if len(published) != 1:
+        raise ValueError("No unique successful GHCR job")
+    job = str(int(published[0]["id"]))
+    log = gh("run", "view", str(rid), "-R", REPO, "--job", job, "--log")
+    return image_from_log(log, head)
+
+
 def poll(apply, version):
     head = api("commits/main")["sha"]
     runs = api("actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1")
@@ -151,15 +163,7 @@ def poll(apply, version):
     if apply and STATE.exists() and STATE.read_text().strip() == key:
         print("Already attempted this release. Leaving traffic unchanged.")
         return
-    jobs = api(f"actions/runs/{rid}/attempts/{attempt}/jobs")["jobs"]
-    published = [
-        j for j in jobs if j["name"] == PUBLISH and j["conclusion"] == "success"
-    ]
-    if len(published) != 1:
-        raise ValueError("No unique successful GHCR job")
-    job = str(int(published[0]["id"]))
-    log = gh("run", "view", str(rid), "-R", REPO, "--job", job, "--log")
-    ref, image = image_from_log(log, head)
+    ref, image = verified_image(rid, attempt, head)
     print(f"Verified run {rid} for {head[:12]}\n{ref}\nImage ID {image}", flush=True)
     if not apply:
         print("Read-only check. No deployment requested.")
