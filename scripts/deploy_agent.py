@@ -11,6 +11,11 @@ import sys
 import time
 from pathlib import Path
 
+if __package__:
+    from . import deployment_history as history
+else:
+    import deployment_history as history
+
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".blue-green" / "agent-attempt"
 REPO = "kyan9400/CloudOps"
@@ -119,17 +124,24 @@ def poll(apply, version):
         return
     if api("commits/main")["sha"] != head:
         raise ValueError("Main changed during verification")
-    # Record before switching so a crash or rollback cannot trigger a retry loop.
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(key + "\n")
-    tmp.replace(STATE)
-    subprocess.run(
-        ["bash", "scripts/blue-green.sh", "deploy"],
-        env=dict(os.environ, IMAGE_REF=ref, IMAGE_ID=image, API_VERSION=version),
-        cwd=ROOT,
-        check=True,
-        stdin=subprocess.DEVNULL,
-    )
+    with history.record(history.DB, rid, attempt, head, ref) as marker:
+        # Record before switching so a crash or rollback cannot trigger a retry loop.
+        tmp = STATE.with_suffix(".tmp")
+        tmp.write_text(key + "\n")
+        tmp.replace(STATE)
+        subprocess.run(
+            ["bash", "scripts/blue-green.sh", "deploy"],
+            env=dict(
+                os.environ,
+                CLOUDOPS_DEPLOY_RESULT=str(marker),
+                IMAGE_REF=ref,
+                IMAGE_ID=image,
+                API_VERSION=version,
+            ),
+            cwd=ROOT,
+            check=True,
+            stdin=subprocess.DEVNULL,
+        )
     print("Release verified in the local lab.")
 
 
@@ -142,10 +154,18 @@ def main():
     STATE.parent.mkdir(exist_ok=True)
     with STATE.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.apply:
+            history.recover_interrupted(history.DB)
         while True:
             try:
                 poll(args.apply, args.api_version)
-            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            except (
+                OSError,
+                ValueError,
+                KeyError,
+                history.sqlite3.Error,
+                subprocess.SubprocessError,
+            ) as error:
                 print(f"Agent stopped this attempt: {error}", file=sys.stderr)
                 if not args.watch:
                     return 1

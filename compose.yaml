@@ -48,6 +48,27 @@ services:
       warehouse:
         condition: service_started
 
+  deployments:
+    <<: *python
+    user: "${CLOUDOPS_UID:-1000}:${CLOUDOPS_GID:-1000}"
+    command: ["uvicorn", "scripts.deployment_exporter:app", "--host", "0.0.0.0", "--port", "9102", "--no-access-log"]
+    ports:
+      - "127.0.0.1:19102:9102"
+    volumes:
+      - ./scripts/deployment_history.py:/app/scripts/deployment_history.py:ro
+      - ./scripts/deployment_exporter.py:/app/scripts/deployment_exporter.py:ro
+      - type: bind
+        source: ./.cloudops-history
+        target: /history
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9102/metrics',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   prometheus:
     image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     ports:
@@ -99,6 +120,7 @@ services:
       - ./monitoring/datasources.yml:/etc/grafana/provisioning/datasources/cloudops.yml:ro
       - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/cloudops.yml:ro
       - ./monitoring/dashboard.json:/etc/cloudops/dashboard.json:ro
+      - ./monitoring/deployments.json:/etc/cloudops/deployments.json:ro
     depends_on:
       - prometheus
 

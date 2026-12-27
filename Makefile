@@ -55,3 +55,7 @@ agent-once:
 	python3 scripts/deploy_agent.py --apply
 agent-watch:
 	python3 -u scripts/deploy_agent.py --apply --watch
+
+.PHONY: deployment-history
+deployment-history:
+	python3 scripts/deployment_history.py
