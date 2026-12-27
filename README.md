@@ -326,3 +326,21 @@ notification with the existing private credentials. Check the acceptance
 message separately. The drill uses a negative local ID, leaves the agent's
 release pointer alone and counts toward Grafana totals. Check the source
 and outcome with `make deployment-history`.
+
+### GHCR publication retries and alerts
+
+The main workflow makes up to three publication attempts, waiting 5 and
+10 seconds after temporary errors such as unknown blob, HTTP 503 or timeouts.
+Each Docker command has a 60 second timeout. After a successful push, retries
+reuse the digest. The pull digest and tested image ID must match. Invalid
+or ambiguous evidence stops publication immediately.
+
+With CLOUDOPS_DEPLOY_TELEGRAM=1, the Ubuntu agent alerts on a terminal
+push or verification step failure for the current main workflow. It remembers
+the last acknowledged run and attempt in .blue-green/publication-alert.
+An unsuccessful send can retry on the next poll. The alert does not count
+as a deployment. No Telegram credentials are needed in GitHub Actions.
+
+The agent must be running. Detection can take five minutes. A failure
+superseded before the next poll can be missed. Run make check to exercise
+the retry and alert paths with simulated Docker and Telegram responses.

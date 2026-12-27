@@ -112,3 +112,45 @@ def test_wrong_engine_preserves_attempt(lab, monkeypatch):
         agent.poll(True, "0.1.0")
     assert agent.STATE.read_text() == "previous"
     deploy.assert_not_called()
+
+
+def test_publication_alert(lab, monkeypatch):
+    job, deploy = lab
+    job.update(
+        conclusion="failure",
+        steps=[{"name": "Push commit tag and verify digest", "conclusion": "failure"}],
+    )
+    monkeypatch.setitem(RUN, "conclusion", "failure")
+    monkeypatch.setenv("CLOUDOPS_DEPLOY_TELEGRAM", "1")
+    send = Mock(side_effect=[False, True])
+    monkeypatch.setattr(agent.history, "notify", send)
+    agent.poll(False, "0.1.0")
+    send.assert_not_called()
+    agent.poll(True, "0.1.0")
+    agent.poll(True, "0.1.0")
+    agent.poll(True, "0.1.0")
+    assert send.call_count == 2
+    assert "GHCR publication failed" in send.call_args.args[0]
+    assert "/runs/42/attempts/1" in send.call_args.args[0]
+    assert not agent.STATE.exists()
+    deploy.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "change", [{"event": "pull_request"}, {"head_sha": "0" * 40}, {}]
+)
+def test_unrelated_failure_is_silent(lab, monkeypatch, change):
+    job, deploy = lab
+    job.update(
+        conclusion="failure",
+        steps=[{"name": "Download tested image", "conclusion": "failure"}],
+    )
+    monkeypatch.setitem(RUN, "conclusion", "failure")
+    for k, v in change.items():
+        monkeypatch.setitem(RUN, k, v)
+    monkeypatch.setenv("CLOUDOPS_DEPLOY_TELEGRAM", "1")
+    send = Mock()
+    monkeypatch.setattr(agent.history, "notify", send)
+    agent.poll(True, "0.1.0")
+    send.assert_not_called()
+    deploy.assert_not_called()
