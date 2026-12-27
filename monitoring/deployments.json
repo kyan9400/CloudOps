@@ -518,7 +518,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**[Latest 20 attempts](http://127.0.0.1:19102/deployments)**  ·  [Warehouse dashboard](/d/cloudops/cloudops-warehouse)  ·  [GitHub Actions](https://github.com/kyan9400/CloudOps/actions)\n\nSummary panels cover all completed agent deployments. Journal imports use estimated durations. The duration chart starts when Prometheus first scraped the exporter."
+        "content": "**[Latest 20 attempts](http://127.0.0.1:19102/deployments)**  ·  [Warehouse dashboard](/d/cloudops/cloudops-warehouse)  ·  [GitHub Actions](https://github.com/kyan9400/CloudOps/actions)\n\nSummary panels include completed deployments and local rollback drills. Journal imports use estimated durations. The duration chart starts when Prometheus first scraped the exporter."
       }
     }
   ]

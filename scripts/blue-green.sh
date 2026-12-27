@@ -42,8 +42,10 @@ with urllib.request.urlopen("http://127.0.0.1:18082/openapi.json", timeout=3) as
     slot = response.headers.get("X-CloudOps-Slot")
     info = json.load(response)["info"]
     print(f"Serving {info['title']} {info['version']} from {slot}")
-    if (slot, info["title"], info["version"]) != (sys.argv[1], "CloudOps", sys.argv[2]):
+    if (slot, info["title"]) != (sys.argv[1], "CloudOps"):
         sys.exit("Unexpected API release")
+    if info["version"] != sys.argv[2]:
+        sys.exit("API version mismatch")
 PYTHON
 }
 build() {
@@ -63,10 +65,21 @@ case ${1:-} in
         dc up -d --wait --wait-timeout 60 blue green </dev/null
         dc up -d --wait --wait-timeout 60 proxy </dev/null
         check blue ;;
-    blue|green|deploy)
+    blue|green|deploy|drill)
         old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
         [[ $old == blue || $old == green ]] || exit 2
         target=$1
+        if [[ $1 == drill ]]; then
+            check "$old"
+            target=green
+            if [[ $old == green ]]; then target=blue; fi
+            [[ $(dc ps -q "$old") == "${DRILL_ORIGINAL:?}" ]]
+            [[ $(dc ps -q "$target") == "${DRILL_CANDIDATE:?}" ]]
+            [[ $(docker inspect -f '{{.State.Health.Status}}' "$DRILL_ORIGINAL") == healthy ]]
+            [[ $(docker inspect -f '{{.State.Health.Status}}' "$DRILL_CANDIDATE") == healthy ]]
+            IMAGE_ID=$(docker inspect -f '{{.Image}}' "$DRILL_CANDIDATE")
+            API_VERSION=rollback-drill-invalid
+        fi
         if [[ $1 == deploy ]]; then
             [[ ${IMAGE_REF:-} =~ ^ghcr\.io/kyan9400/cloudops@sha256:[0-9a-f]{64}$ ]] ||
                 { echo "Provide a pinned CloudOps IMAGE_REF" >&2; exit 2; }
@@ -112,6 +125,7 @@ except ValueError:
             echo "Standby check failed for $target. Routing unchanged." >&2
             exit 1
         fi
+        mode=$1
         rollback() {
             trap - EXIT INT TERM
             echo "Restoring $old" >&2
@@ -119,6 +133,10 @@ except ValueError:
             proxy nginx -t
             proxy nginx -s reload
             check "$old"
+            if [[ $mode == drill ]]; then
+                [[ $(dc ps -q "$old") == "$DRILL_ORIGINAL" ]]
+                [[ $(docker inspect -f '{{.State.Health.Status}}' "$DRILL_ORIGINAL") == healthy ]]
+            fi
             report_result rolled_back
             exit 1
         }
@@ -128,6 +146,11 @@ except ValueError:
         proxy nginx -t
         proxy nginx -s reload
         check "$target"
+        if [[ $1 == drill ]]; then
+            verify_release
+            echo "Drill failed to induce a mismatch" >&2
+            exit 1
+        fi
         if [[ $1 == deploy ]]; then verify_release; fi
         if [[ -n $expected ]]; then
             python3 - "$target" "$expected" <<'PYTHON'

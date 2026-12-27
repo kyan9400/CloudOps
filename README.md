@@ -307,3 +307,22 @@ Environment=CLOUDOPS_DEPLOY_TELEGRAM=1
 ```
 
 Set the flag to 0 and restart to disable. Never share the credential files.
+
+### Repeatable local rollback drill
+
+Run `make rollback-drill` in the local blue-green lab. Both slots must be
+healthy and use distinct pinned CloudOps images from GHCR. The standby
+image must have a successful deployment in local history. Use the same
+Docker context as the agent.
+
+This briefly routes live lab requests to standby. The script expects an
+intentionally incorrect API version, then verifies that Nginx returns to
+the original healthy container. A successful drill prints PASS. If it
+fails, check the slot header with `curl -i http://127.0.0.1:18082/health`
+and inspect both containers before attempting another switch.
+
+Use `CLOUDOPS_DEPLOY_TELEGRAM=1 make rollback-drill` for one labeled
+notification with the existing private credentials. Check the acceptance
+message separately. The drill uses a negative local ID, leaves the agent's
+release pointer alone and counts toward Grafana totals. Check the source
+and outcome with `make deployment-history`.
