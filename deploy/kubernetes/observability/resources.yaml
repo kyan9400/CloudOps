@@ -8,6 +8,9 @@ kind: Role
 metadata:
   name: cloudops-observer
 rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["cloudops-api"]

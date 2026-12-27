@@ -1,4 +1,4 @@
-"""Read the two CloudOps objects and time one internal health request per scrape."""
+"""Read CloudOps workload state and time one internal health request per scrape."""
 
 import json
 import ssl
@@ -12,7 +12,41 @@ ACCOUNT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 
 
 def read_object(resource):
-    url = f"https://kubernetes.default.svc/apis/{resource}/cloudops-api"
+    return fetch(f"/apis/{resource}/cloudops-api")
+
+
+def read_pods():
+    return fetch("/api/v1/namespaces/cloudops/pods?labelSelector=app%3Dcloudops-api")[
+        "items"
+    ]
+
+
+def pod_failed(pod):
+    if pod.get("metadata", {}).get("deletionTimestamp"):
+        return False
+    status = pod.get("status", {})
+    if status.get("phase") == "Failed":
+        return True
+    for key in ("initContainerStatuses", "containerStatuses"):
+        for container in status.get(key, []):
+            state = container.get("state", {})
+            if state.get("terminated", {}).get("exitCode", 0) != 0:
+                return True
+            if state.get("waiting", {}).get("reason") in {
+                "CrashLoopBackOff",
+                "ErrImagePull",
+                "ImagePullBackOff",
+                "CreateContainerConfigError",
+                "CreateContainerError",
+                "RunContainerError",
+                "InvalidImageName",
+            }:
+                return True
+    return False
+
+
+def fetch(path):
+    url = f"https://kubernetes.default.svc{path}"
     token = (ACCOUNT / "token").read_text().strip()
     request = Request(url, headers={"Authorization": f"Bearer {token}"})
     with urlopen(
@@ -50,6 +84,7 @@ def scrape():
         deploy = read_object("apps/v1/namespaces/cloudops/deployments")
         hpa = read_object("autoscaling/v2/namespaces/cloudops/horizontalpodautoscalers")
         data.update(measurements(deploy, hpa))
+        data["failed_pods"] = sum(pod_failed(pod) for pod in read_pods())
         data["objects_up"] = 1
     except (OSError, ValueError, KeyError, IndexError):
         data["objects_up"] = 0

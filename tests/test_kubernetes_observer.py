@@ -53,6 +53,9 @@ def test_cluster_read_failure_still_probes_service():
 def test_bad_health_body_does_not_hide_cluster_metrics():
     with (
         patch.object(
+            exporter, "read_pods", return_value=[{"status": {"phase": "Failed"}}]
+        ),
+        patch.object(
             exporter, "read_object", side_effect=[{"spec": {"replicas": 2}}, hpa()]
         ),
         patch.object(
@@ -60,6 +63,42 @@ def test_bad_health_body_does_not_hide_cluster_metrics():
         ),
     ):
         result = exporter.scrape()
+    assert b"cloudops_k8s_failed_pods 1\n" in result
     assert b"cloudops_k8s_objects_up 1\n" in result
     assert b"cloudops_k8s_probe_success 0\n" in result
     assert b"cloudops_k8s_probe_duration_seconds " in result
+
+
+def test_pod_failure_states_and_normal_rollout():
+    def pod(reason, init=False):
+        key = "initContainerStatuses" if init else "containerStatuses"
+        return {"status": {key: [{"state": {"waiting": {"reason": reason}}}]}}
+
+    deleting = pod("CrashLoopBackOff")
+    deleting["metadata"] = {"deletionTimestamp": "2026-01-01T00:00:00Z"}
+    items = [
+        pod("CrashLoopBackOff"),
+        pod("ImagePullBackOff"),
+        pod("ErrImagePull", init=True),
+        {"status": {"phase": "Failed"}},
+        {"status": {"containerStatuses": [{"state": {"terminated": {"exitCode": 1}}}]}},
+        pod("ContainerCreating"),
+        pod("PodInitializing"),
+        deleting,
+        {"status": {"phase": "Running"}},
+    ]
+    assert [exporter.pod_failed(p) for p in items] == [True] * 5 + [False] * 4
+
+
+def test_pod_list_failure_is_not_zero_failures():
+    with (
+        patch.object(
+            exporter, "read_object", side_effect=[{"spec": {"replicas": 2}}, hpa()]
+        ),
+        patch.object(exporter, "read_pods", side_effect=TimeoutError),
+        patch.object(exporter, "urlopen", return_value=response(b'{"status":"ok"}')),
+    ):
+        result = exporter.scrape()
+    assert b"cloudops_k8s_objects_up 0\n" in result
+    assert b"cloudops_k8s_failed_pods" not in result
+    assert b"cloudops_k8s_desired_replicas 2\n" in result

@@ -111,8 +111,10 @@ for earlier changes. Missing CPU samples or an absent first scale time
 can produce gaps.
 
 Every 10 seconds, Prometheus scrapes a Python observer running in Kind.
-Its dedicated service account has get access to only the cloudops-api
-Deployment and HPA in the cloudops namespace. The token stays in the pod.
+Its service account can get the named cloudops-api Deployment and HPA
+and list pods in the cloudops namespace. The observer filters the list by
+app=cloudops-api. The role itself allows listing all pods in this namespace.
+The token stays in the pod.
 The observer also times one internal GET /health including connection setup.
 This graph measures synthetic probes, not all requests or warehouse scans.
 NodePort 30103 serves unauthenticated metrics to clients that can reach
@@ -124,4 +126,50 @@ restore the base Compose services before removing the observer.
 ```bash
 docker compose -f compose.yaml up -d --no-deps --wait prometheus grafana
 k delete -k deploy/kubernetes/observability
+```
+
+## Local Kubernetes alerts
+
+Prometheus evaluates monitoring/alerts.yml every 10 seconds for Kind.
+The base Alertmanager receiver is local. For the private Telegram receiver
+keep the existing ignored telegram_token and telegram_chat files under
+.cloudops-secrets and include the Telegram override together with Kind.
+Use the following only after configuring both files.
+
+```bash
+docker compose -f compose.yaml -f compose.kind.yaml -f compose.telegram.yaml up -d --no-deps --wait alertmanager prometheus grafana
+```
+
+| Alert | Condition | First check |
+| --- | --- | --- |
+| CloudOpsKubernetesPodFailure | At least one API pod in a detected failure state for 30s | Inspect pod events, init containers and previous logs |
+| CloudOpsKubernetesHighCPU | Average CPU above twice the HPA target for 2m | Check traffic, CPU and the replica cap |
+| CloudOpsKubernetesReplicasUnavailable | Ready count below desired for 90s | Inspect scheduling and readiness failures |
+| CloudOpsKubernetesObserverDown | Scrape or Kubernetes reads failing for 1m | Check the observer, network and role |
+
+The current CPU threshold is above 120% of the 100m request, or more
+than 120m per pod on average. This measures sustained pressure relative
+to the HPA target. The CPU limit is one core. The pod rule counts failed
+phases, nonzero exits and known waiting errors including CrashLoopBackOff
+and image pull failures. It ignores terminating pods and ordinary startup.
+Brief failures between scrapes may be missed. The observer rule needs a
+configured scrape target. A cleared alert can also mean missing metrics,
+so verify current state before closing an incident.
+
+```bash
+k -n cloudops get pods -l app=cloudops-api
+k -n cloudops describe pods -l app=cloudops-api
+k top pods -n cloudops
+k -n cloudops describe hpa cloudops-api
+k -n cloudops get deployment cloudops-observer
+```
+
+Use [Prometheus alerts](http://127.0.0.1:9090/alerts) to distinguish
+pending from firing. Check the rules offline without contacting Telegram
+from the repository root with the Ubuntu Docker engine.
+
+```bash
+image=$(docker inspect -f '{{.Image}}' cloudops-prometheus-1)
+docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint promtool \
+  -v "$PWD/monitoring:/rules:ro" -w /rules "$image" test rules alerts.test.yml
 ```

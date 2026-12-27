@@ -77,7 +77,7 @@
       "id": 2,
       "title": "Kubernetes reads",
       "type": "stat",
-      "description": "Can the observer read both objects?",
+      "description": "Can the observer read the deployment, HPA and API pod list?",
       "gridPos": {
         "x": 6,
         "y": 0,

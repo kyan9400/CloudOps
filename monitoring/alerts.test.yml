@@ -33,3 +33,92 @@ tests:
       - eval_time: 35s
         alertname: CloudOpsMonitorDown
         exp_alerts: []
+  - interval: 10s
+    input_series:
+      - series: 'cloudops_k8s_failed_pods{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '0 1x3 0'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: CloudOpsKubernetesPodFailure
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: CloudOpsKubernetesPodFailure
+        exp_alerts:
+          - exp_labels: {job: cloudops-kind, instance: 'cloudops-control-plane:30103', severity: critical}
+            exp_annotations:
+              summary: An API pod has been failing for 30s. Check pod events and container logs.
+      - eval_time: 50s
+        alertname: CloudOpsKubernetesPodFailure
+        exp_alerts: []
+  - interval: 10s
+    input_series:
+      - series: 'cloudops_k8s_cpu_percent{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '120 121x12 120'
+      - series: 'cloudops_k8s_cpu_target_percent{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '60 60x12 60'
+    alert_rule_test:
+      - eval_time: 120s
+        alertname: CloudOpsKubernetesHighCPU
+        exp_alerts: []
+      - eval_time: 130s
+        alertname: CloudOpsKubernetesHighCPU
+        exp_alerts:
+          - exp_labels: {job: cloudops-kind, instance: 'cloudops-control-plane:30103', severity: warning}
+            exp_annotations:
+              summary: Average API CPU exceeded twice the HPA target for 2m. Check load and the replica cap.
+      - eval_time: 140s
+        alertname: CloudOpsKubernetesHighCPU
+        exp_alerts: []
+  - interval: 10s
+    input_series:
+      - series: 'cloudops_k8s_ready_replicas{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '2 1x9 2'
+      - series: 'cloudops_k8s_desired_replicas{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '2 2x9 2'
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: CloudOpsKubernetesReplicasUnavailable
+        exp_alerts: []
+      - eval_time: 100s
+        alertname: CloudOpsKubernetesReplicasUnavailable
+        exp_alerts:
+          - exp_labels: {job: cloudops-kind, instance: 'cloudops-control-plane:30103', severity: critical}
+            exp_annotations:
+              summary: Fewer API replicas are ready than requested for 90s. Check scheduling and readiness.
+      - eval_time: 110s
+        alertname: CloudOpsKubernetesReplicasUnavailable
+        exp_alerts: []
+  - interval: 10s
+    input_series:
+      - series: 'cloudops_k8s_objects_up{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '1 0x6 1'
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts: []
+      - eval_time: 70s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts:
+          - exp_labels: {job: cloudops-kind, instance: 'cloudops-control-plane:30103', severity: warning}
+            exp_annotations:
+              summary: Kubernetes metrics have been unavailable for 1m. Check the observer and its permissions.
+      - eval_time: 80s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts: []
+  - interval: 10s
+    input_series:
+      - series: 'up{job="cloudops-kind", instance="cloudops-control-plane:30103"}'
+        values: '1 0x6 1'
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts: []
+      - eval_time: 70s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts:
+          - exp_labels: {job: cloudops-kind, instance: 'cloudops-control-plane:30103', severity: warning}
+            exp_annotations:
+              summary: Kubernetes metrics have been unavailable for 1m. Check the observer and its permissions.
+      - eval_time: 80s
+        alertname: CloudOpsKubernetesObserverDown
+        exp_alerts: []
