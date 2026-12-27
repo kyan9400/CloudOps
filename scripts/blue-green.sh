@@ -45,6 +45,9 @@ case ${1:-} in
         check blue ;;
     blue|green)
         target=$1
+        container=$(dc ps -q "$target")
+        [[ -n $container ]] || { echo "Target is down. Routing unchanged." >&2; exit 1; }
+        expected=$(docker inspect -f '{{with index .Config.Labels "cloudops.demo"}}{{.}}{{end}}' "$container")
         old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
         [[ $old == blue || $old == green ]] || exit 2
         if ! proxy wget -T 3 -qO- "http://$target:8000/health" |
@@ -72,6 +75,17 @@ except ValueError:
         proxy nginx -t
         proxy nginx -s reload
         check "$target"
+        if [[ -n $expected ]]; then
+            python3 - "$target" "$expected" <<'PYTHON'
+import json, sys, urllib.request
+with urllib.request.urlopen("http://127.0.0.1:18082/version", timeout=3) as response:
+    slot = response.headers.get("X-CloudOps-Slot")
+    version = json.load(response).get("version")
+    print(f"Public /version returned {version} from {slot}, expected {sys.argv[2]}")
+    if response.status != 200 or (slot, version) != tuple(sys.argv[1:]):
+        sys.exit("Release verification failed")
+PYTHON
+        fi
         trap - EXIT INT TERM ;;
     stop) dc down </dev/null ;;
     *) echo "Use start, blue, green or stop" >&2; exit 2 ;;

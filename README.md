@@ -138,3 +138,22 @@ project and has no access to the live incident database or Telegram files.
 A rejected preflight leaves traffic unchanged. If verification fails during
 the switch, the script attempts to restore the prior route. There is no
 continuous failover. Both slots and the single proxy share one Docker host.
+
+### Test a failure after switching traffic
+
+Start the lab with blue v0.1.0 active. The following commands replace the
+lab's green slot only. They build temporary variants of the committed app.
+
+1. Run `make bg-versions` to prepare green v0.2.0 with a new /version endpoint.
+2. Run `make bg-green`, then `curl -i http://127.0.0.1:18082/version`.
+   Expect the green header and version 0.2.0. Run `make bg-blue` to return.
+3. Run `make bg-test-rollback`. A faulty v0.2.1 passes /health but reports
+   0.2.0 through /version. The switch compares the public response with
+   the cloudops.demo image label. A mismatch fails the deployment and
+   triggers a reload back to blue. The drill checks the original container
+   and API version, then prepares healthy v0.2.0 again on standby.
+
+The version check runs during a switch to a labeled demo image only.
+Clients may briefly reach the faulty version. To recover manually if the
+drill is interrupted, verify blue is healthy, run `make bg-blue`, then
+`make bg-versions` to replace the standby.

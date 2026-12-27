@@ -35,3 +35,11 @@ test-rollback:
 .PHONY: bg-start bg-blue bg-green bg-stop
 bg-start bg-blue bg-green bg-stop:
 	bash scripts/blue-green.sh $(@:bg-%=%)
+
+.PHONY: bg-versions
+bg-versions:
+	bash scripts/bg-versions.sh prepare
+
+.PHONY: bg-test-rollback
+bg-test-rollback:
+	bash scripts/bg-versions.sh test
