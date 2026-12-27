@@ -26,6 +26,19 @@ for _ in range(25):
 sys.exit("Route verification failed")
 PY
 }
+verify_release() {
+    [[ $(dc ps -q "$target") == "$container" ]]
+    [[ $(docker inspect -f '{{.Image}} {{.State.Health.Status}}' "$container") == "$IMAGE_ID healthy" ]]
+    python3 - "$target" "$API_VERSION" <<'PYTHON'
+import json, sys, urllib.request
+with urllib.request.urlopen("http://127.0.0.1:18082/openapi.json", timeout=3) as response:
+    slot = response.headers.get("X-CloudOps-Slot")
+    info = json.load(response)["info"]
+    print(f"Serving {info['title']} {info['version']} from {slot}")
+    if (slot, info["title"], info["version"]) != (sys.argv[1], "CloudOps", sys.argv[2]):
+        sys.exit("Unexpected API release")
+PYTHON
+}
 build() {
     local revision
     revision=$(git rev-parse --verify "$2^{commit}")
@@ -43,13 +56,44 @@ case ${1:-} in
         dc up -d --wait --wait-timeout 60 blue green </dev/null
         dc up -d --wait --wait-timeout 60 proxy </dev/null
         check blue ;;
-    blue|green)
+    blue|green|deploy)
+        old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
+        [[ $old == blue || $old == green ]] || exit 2
         target=$1
+        if [[ $1 == deploy ]]; then
+            [[ ${IMAGE_REF:-} =~ ^ghcr\.io/kyan9400/cloudops@sha256:[0-9a-f]{64}$ ]] ||
+                { echo "Provide a pinned CloudOps IMAGE_REF" >&2; exit 2; }
+            [[ ${IMAGE_ID:-} =~ ^sha256:[0-9a-f]{64}$ && -n ${API_VERSION:-} ]] ||
+                { echo "Provide the CI IMAGE_ID and API_VERSION" >&2; exit 2; }
+            check "$old"
+            docker pull "$IMAGE_REF" </dev/null
+            [[ $(docker image inspect -f '{{.Id}}' "$IMAGE_REF") == "$IMAGE_ID" ]] ||
+                { echo "CI image ID mismatch" >&2; exit 1; }
+            target=green
+            if [[ $old == green ]]; then target=blue; fi
+            active=$(dc ps -q "$old")
+            if [[ $(docker inspect -f '{{.Image}}' "$active") == "$IMAGE_ID" ]]; then
+                target=$old
+            else
+                # Override only the standby image for this Compose invocation.
+                dc -f - up -d --no-deps --wait --wait-timeout 60 "$target" <<YAML
+services:
+  $target:
+    image: "$IMAGE_REF"
+YAML
+            fi
+        fi
         container=$(dc ps -q "$target")
         [[ -n $container ]] || { echo "Target is down. Routing unchanged." >&2; exit 1; }
         expected=$(docker inspect -f '{{with index .Config.Labels "cloudops.demo"}}{{.}}{{end}}' "$container")
-        old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
-        [[ $old == blue || $old == green ]] || exit 2
+        if [[ $1 == deploy ]]; then
+            [[ $(docker inspect -f '{{.Image}}' "$container") == "$IMAGE_ID" ]]
+            if [[ $target == "$old" ]]; then
+                verify_release
+                echo "Already serving the verified image"
+                exit 0
+            fi
+        fi
         if ! proxy wget -T 3 -qO- "http://$target:8000/health" |
             python3 -c 'import json,sys
 try:
@@ -75,6 +119,7 @@ except ValueError:
         proxy nginx -t
         proxy nginx -s reload
         check "$target"
+        if [[ $1 == deploy ]]; then verify_release; fi
         if [[ -n $expected ]]; then
             python3 - "$target" "$expected" <<'PYTHON'
 import json, sys, urllib.request
@@ -88,5 +133,5 @@ PYTHON
         fi
         trap - EXIT INT TERM ;;
     stop) dc down </dev/null ;;
-    *) echo "Use start, blue, green or stop" >&2; exit 2 ;;
+    *) echo "Use start, blue, green, deploy or stop" >&2; exit 2 ;;
 esac
