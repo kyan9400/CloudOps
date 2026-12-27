@@ -6,6 +6,11 @@ exec 9<.blue-green
 flock -n 9 || exit 2
 dc() { docker compose -p cloudops-bg -f compose.blue-green.yaml "$@"; }
 proxy() { dc exec -T proxy "$@" </dev/null; }
+report_result() {
+    if [[ -n ${CLOUDOPS_DEPLOY_RESULT:-} ]]; then
+        printf '%s\n' "$1" > "$CLOUDOPS_DEPLOY_RESULT"
+    fi
+}
 route() {
     printf 'set $slot %s;\n' "$1" > .blue-green/next.conf
     # Nginx runs as UID 101. Only the slot directive needs to be public.
@@ -92,6 +97,7 @@ YAML
             [[ $(docker inspect -f '{{.Image}}' "$container") == "$IMAGE_ID" ]]
             if [[ $target == "$old" ]]; then
                 verify_release
+                report_result unchanged
                 echo "Already serving the verified image"
                 exit 0
             fi
@@ -113,6 +119,7 @@ except ValueError:
             proxy nginx -t
             proxy nginx -s reload
             check "$old"
+            report_result rolled_back
             exit 1
         }
         trap rollback EXIT

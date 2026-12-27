@@ -256,3 +256,54 @@ the watcher holds traffic and preserves the last attempt. Check `docker context
 show`, `docker version` and `docker inspect cloudops-bg-proxy-1` from the
 service environment. The API can still respond while a different Docker
 engine owns the default socket. Resolve the engine mismatch before deploying.
+
+## Deployment observability
+
+The local agent records automatic deployments in
+`.cloudops-history/deployments.sqlite3`. Run `make deployment-history` as
+your regular Ubuntu user before starting the deployment exporter. This
+initializes the private directory and displays the latest 20 records.
+The read-only exporter needs to run with the same numeric user and group.
+
+```bash
+export CLOUDOPS_UID=$(id -u) CLOUDOPS_GID=$(id -g)
+make deployment-history
+docker compose up -d --build --no-deps --wait deployments
+docker compose up -d --no-deps --force-recreate --wait prometheus grafana
+```
+
+Use the same Docker engine as the monitoring stack. These targeted commands
+leave Alertmanager and its selected receiver alone. Restart the user service
+when updating the agent. View [Grafana deployments](http://127.0.0.1:3000/d/cloudops-deployments/cloudops-deployments),
+[recent JSON history](http://127.0.0.1:19102/deployments) and
+[Prometheus metrics](http://127.0.0.1:19102/metrics).
+
+- Each automatic attempt is keyed by GitHub run ID and attempt number.
+  Dry runs, duplicate polls and manual switches do not create deployments.
+- Success rate is successes divided by successes, failures and verified
+  rollbacks. A failed restoration remains a failure. Unchanged images,
+  running and interrupted attempts are excluded. An empty history has no rate.
+- Duration uses a monotonic clock around the local script, including the
+  image pull, checks and any rollback. It excludes CI, polling and Telegram.
+  Rows labeled `journal estimate` use the interval from run verification
+  to the final logged result. Prometheus starts charting on its first scrape.
+- The deployment dashboard aggregates all completed attempts in SQLite.
+  The time selector controls the duration chart. History remains local,
+  including when containers are recreated. No retention limit is applied.
+
+### Optional Telegram deployment messages
+
+The agent sends a single message after each success, failure or verified
+rollback using the private Telegram files described under Alertmanager.
+Notifications are independent of warehouse alerts. Delivery is best effort
+and a delivery failure does not change the deployment outcome.
+
+To opt in, use `systemctl --user edit cloudops-agent` to add the following
+settings and restart the service when idle. Keep the token out of the unit.
+
+```ini
+[Service]
+Environment=CLOUDOPS_DEPLOY_TELEGRAM=1
+```
+
+Set the flag to 0 and restart to disable. Never share the credential files.

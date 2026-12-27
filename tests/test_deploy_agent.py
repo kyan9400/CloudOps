@@ -55,6 +55,7 @@ def test_reject_unverified_image(log):
 
 @pytest.fixture
 def lab(monkeypatch, tmp_path):
+    monkeypatch.delenv("CLOUDOPS_DEPLOY_TELEGRAM", raising=False)
     job = {"id": 7, "name": agent.PUBLISH, "conclusion": "success"}
     responses = {
         "commits/main": {"sha": HEAD},
@@ -64,6 +65,7 @@ def lab(monkeypatch, tmp_path):
         "actions/runs/42/attempts/1/jobs": {"jobs": [job]},
     }
     monkeypatch.setattr(agent, "lab_ready", lambda: True)
+    monkeypatch.setattr(agent.history, "DB", tmp_path / "deployments.sqlite3")
     monkeypatch.setattr(agent, "STATE", tmp_path / "attempt")
     monkeypatch.setattr(agent, "api", responses.__getitem__)
     monkeypatch.setattr(agent, "gh", Mock(return_value=LOG))
