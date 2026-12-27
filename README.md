@@ -94,3 +94,30 @@ Telegram mode uses separate notification state in the private directory.
 Use both Compose files with the exported IDs for subsequent updates.
 To return to local-only mode, run
 `docker compose up -d --force-recreate --no-deps --wait alertmanager`.
+
+## Local API deployment and rollback
+
+Run these commands from the repository root in Ubuntu with Docker, Git, Make,
+Bash, flock, curl, tar, sed and Python 3 available.
+
+- `make deploy-preview` starts a disposable API on an available localhost port.
+  Use the printed stop command when finished.
+- `make deploy-local` builds from committed HEAD and serves the API at
+  [local health](http://127.0.0.1:18080/health). Set `IMAGE_ID` to a trusted
+  full local Docker image ID to deploy that exact build instead.
+- `make test-rollback` uses port 18081 and a temporary copy of the committed
+  source. The candidate returns HTTP 200 with a broken status. The drill
+  requires deployment to fail and the original container and image to return
+  with healthy JSON. The drill removes its temporary container on success.
+
+These API containers run separately from the monitoring stack without its
+incident database or Telegram credentials. The local deployment stops the
+previous container briefly to reuse its port. It retains that container until
+the candidate passes Docker health, image identity and JSON checks. A failed
+upgrade restarts and verifies the previous container. The deployment still
+returns a failure so callers can detect the rejected release.
+
+Rollback covers startup checks only. A first deployment has no fallback.
+There is no background rollback after a successful deployment. To retire the
+local release, use `docker rm -f` with the exact container ID printed by the
+successful deployment.

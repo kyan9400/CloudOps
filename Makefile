@@ -23,3 +23,11 @@ check: lint format-check test
 .PHONY: deploy-preview
 deploy-preview:
 	bash scripts/deploy-preview.sh
+
+.PHONY: deploy-local
+deploy-local:
+	bash scripts/deploy-local.sh
+
+.PHONY: test-rollback
+test-rollback:
+	bash scripts/test-rollback.sh
