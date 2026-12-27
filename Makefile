@@ -81,3 +81,7 @@ k8s-failure-drill:
 .PHONY: helm-rollback-drill
 helm-rollback-drill:
 	env -u PYTHONPATH python3 -u -m scripts.helm_rollback_drill
+
+.PHONY: gitops-drift-drill
+gitops-drift-drill:
+	env -u PYTHONPATH python3 -u -m scripts.gitops_drift_drill

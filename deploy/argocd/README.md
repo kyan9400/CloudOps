@@ -57,6 +57,25 @@ that file. The systemd watcher independently updates the Docker lab.
 
 ## Test drift correction
 
+From the repository root in Ubuntu, run `make gitops-drift-drill`.
+Use the local Kind lab with the CloudOps Docker socket and curl in the
+control-plane container. Wait for a healthy sync and avoid deployments
+during the drill.
+
+The drill checks /health through the Service, writes a unique temporary
+name label and waits up to five minutes for Argo CD to restore it.
+Success requires a new automatic Service sync at the original Git revision,
+unchanged Service UID and spec, a healthy Application and a second successful
+health check. The reported duration includes polling time. The two health
+checks do not measure uninterrupted availability.
+
+On failure or Ctrl+C the drill attempts cleanup only if the original
+Service still has this run's marker. Cleanup counts as failure. If the
+cluster is unreachable, check the label and events when it recovers.
+Never overwrite a different operator's change.
+
+### Manual alternative
+
 Only after a healthy sync, change a chart-managed Service metadata label.
 The traffic selector uses the instance label and stays unchanged.
 
