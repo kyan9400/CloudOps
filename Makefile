@@ -19,3 +19,7 @@ format-check:
 	uv run --locked ruff format --check .
 
 check: lint format-check test
+
+.PHONY: deploy-preview
+deploy-preview:
+	bash scripts/deploy-preview.sh
