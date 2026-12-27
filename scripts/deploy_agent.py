@@ -58,6 +58,36 @@ def image_from_log(log, head):
     return f"ghcr.io/kyan9400/cloudops@{digest}", image
 
 
+def lab_ready():
+    """Refuse other Docker engines before consuming an attempt."""
+    try:
+        details = subprocess.check_output(
+            ["docker", "inspect", "cloudops-bg-proxy-1"],
+            cwd=ROOT,
+            timeout=10,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        proxy = json.loads(details)[0]
+        labels = proxy["Config"]["Labels"]
+        return (
+            labels["com.docker.compose.project"] == "cloudops-bg"
+            and labels["com.docker.compose.service"] == "proxy"
+            and proxy["State"]["Health"]["Status"] == "healthy"
+            and {"HostIp": "127.0.0.1", "HostPort": "18082"}
+            in proxy["NetworkSettings"]["Ports"]["8080/tcp"]
+        )
+    except (
+        OSError,
+        ValueError,
+        IndexError,
+        KeyError,
+        TypeError,
+        subprocess.SubprocessError,
+    ):
+        return False
+
+
 def poll(apply, version):
     head = api("commits/main")["sha"]
     runs = api("actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1")
@@ -67,6 +97,10 @@ def poll(apply, version):
     run = runs["workflow_runs"][0]
     rid, attempt = int(run["id"]), int(run["run_attempt"])
     key = f"{head} {rid} {attempt}"
+    if apply and not lab_ready():
+        raise ValueError(
+            "Docker cannot verify the CloudOps proxy on 127.0.0.1:18082. Holding traffic."
+        )
     if apply and STATE.exists() and STATE.read_text().strip() == key:
         print("Already attempted this release. Leaving traffic unchanged.")
         return

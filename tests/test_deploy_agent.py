@@ -63,6 +63,7 @@ def lab(monkeypatch, tmp_path):
         },
         "actions/runs/42/attempts/1/jobs": {"jobs": [job]},
     }
+    monkeypatch.setattr(agent, "lab_ready", lambda: True)
     monkeypatch.setattr(agent, "STATE", tmp_path / "attempt")
     monkeypatch.setattr(agent, "api", responses.__getitem__)
     monkeypatch.setattr(agent, "gh", Mock(return_value=LOG))
@@ -99,3 +100,13 @@ def test_failed_deploy_does_not_loop(lab):
         agent.poll(True, "0.1.0")
     agent.poll(True, "0.1.0")
     deploy.assert_called_once()
+
+
+def test_wrong_engine_preserves_attempt(lab, monkeypatch):
+    _, deploy = lab
+    agent.STATE.write_text("previous")
+    monkeypatch.setattr(agent, "lab_ready", lambda: False)
+    with pytest.raises(ValueError, match="Holding traffic"):
+        agent.poll(True, "0.1.0")
+    assert agent.STATE.read_text() == "previous"
+    deploy.assert_not_called()

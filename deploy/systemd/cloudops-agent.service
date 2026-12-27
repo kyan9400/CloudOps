@@ -1,0 +1,19 @@
+[Unit]
+Description=CloudOps blue-green release watcher
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/projects/cloudops
+ExecStart=/usr/bin/python3 -u scripts/deploy_agent.py --apply --watch
+Restart=on-failure
+RestartSec=10
+UMask=0077
+TimeoutStopSec=90
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

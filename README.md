@@ -223,3 +223,36 @@ deployment in `.blue-green/agent-attempt`. After a failure or manual rollback,
 the same attempt stays skipped. Inspect the active slot and fix the cause
 before retrying manually with `make bg-deploy` or publishing a fresh release.
 The agent polls for releases only. The monitoring stack runs separately.
+
+### Manage the watcher with systemd in Ubuntu
+
+The optional user service runs the trusted local checkout at
+`~/projects/cloudops` as your Ubuntu user. It polls every five minutes and
+restarts after ten seconds on unexpected process failure. A failed poll is
+logged and retried on the next interval. No Windows startup task is installed.
+
+Stop any existing foreground or nohup watcher while idle first. From the
+project root, install or update the service with these commands.
+
+```bash
+systemd-analyze --user verify "$PWD/deploy/systemd/cloudops-agent.service"
+install -Dm644 deploy/systemd/cloudops-agent.service ~/.config/systemd/user/cloudops-agent.service
+systemctl --user daemon-reload
+systemctl --user enable --now cloudops-agent.service
+```
+
+- Check status with `systemctl --user status cloudops-agent --no-pager`.
+- Follow logs with `journalctl --user -u cloudops-agent -f`.
+- Restart after code or unit changes with `systemctl --user restart cloudops-agent`.
+- Stop and disable with `systemctl --user disable --now cloudops-agent`.
+
+The service holds the agent lock. Stop it before running a manual agent
+command. It starts with the Ubuntu user manager and needs an active WSL
+environment, a working GitHub CLI login and access to the correct Docker
+engine. It does not start WSL, Docker or the lab itself.
+
+If Docker cannot see a healthy cloudops-bg proxy mapped to 127.0.0.1:18082,
+the watcher holds traffic and preserves the last attempt. Check `docker context
+show`, `docker version` and `docker inspect cloudops-bg-proxy-1` from the
+service environment. The API can still respond while a different Docker
+engine owns the default socket. Resolve the engine mismatch before deploying.
