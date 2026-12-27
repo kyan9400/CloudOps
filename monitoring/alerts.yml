@@ -1,0 +1,17 @@
+groups:
+  - name: warehouse
+    interval: 5s
+    rules:
+      - alert: WarehouseScanIncident
+        expr: cloudops_incident_active{job="cloudops"} == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: Warehouse scan verification failed three times in a row.
+      - alert: CloudOpsMonitorDown
+        expr: up{job="cloudops"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Prometheus cannot reach the CloudOps monitor.

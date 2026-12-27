@@ -17,6 +17,8 @@ RUN /usr/local/bin/python -m pip uninstall -y pip && \
     addgroup -S -g 10001 cloudops && \
     adduser -S -D -H -u 10001 -G cloudops cloudops
 COPY --from=builder /app/.venv /app/.venv
+RUN mkdir /data && chown 10001:10001 /data
+COPY warehouse/ ./warehouse/
 COPY app/ ./app/
 USER 10001:10001
 EXPOSE 8000

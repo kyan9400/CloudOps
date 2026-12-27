@@ -1,0 +1,18 @@
+route:
+  receiver: telegram
+  group_by: [alertname, instance]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 4h
+receivers:
+  - name: telegram
+    telegram_configs:
+      - bot_token_file: /run/secrets/telegram_token
+        chat_id_file: /run/secrets/telegram_chat
+        send_resolved: true
+        parse_mode: HTML
+        message: |-
+          <b>CloudOps · {{ .Status | toUpper }}</b>
+          {{ range .Alerts }}{{ .Labels.alertname }} · {{ .Labels.instance }}
+          {{ if eq .Status "firing" }}{{ .Annotations.summary }}{{ else }}Alert cleared. Check the dashboard for current scan status.{{ end }}
+          {{ end }}

@@ -1,0 +1,15 @@
+services:
+  alertmanager:
+    user: "${CLOUDOPS_UID:-1000}:${CLOUDOPS_GID:-1000}"
+    volumes:
+      - ./.cloudops-secrets/state:/alertmanager
+      - ./monitoring/alertmanager.telegram.yml:/etc/alertmanager/alertmanager.yml:ro
+    secrets:
+      - telegram_token
+      - telegram_chat
+
+secrets:
+  telegram_token:
+    file: ./.cloudops-secrets/telegram_token
+  telegram_chat:
+    file: ./.cloudops-secrets/telegram_chat

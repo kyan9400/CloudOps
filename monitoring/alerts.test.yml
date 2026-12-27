@@ -1,0 +1,35 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 5s
+tests:
+  - interval: 5s
+    input_series:
+      - series: 'cloudops_incident_active{job="cloudops", instance="monitor:9101"}'
+        values: '0 1 1 0'
+    alert_rule_test:
+      - eval_time: 5s
+        alertname: WarehouseScanIncident
+        exp_alerts:
+          - exp_labels: {job: cloudops, instance: 'monitor:9101', severity: critical}
+            exp_annotations:
+              summary: Warehouse scan verification failed three times in a row.
+      - eval_time: 15s
+        alertname: WarehouseScanIncident
+        exp_alerts: []
+  - interval: 5s
+    input_series:
+      - series: 'up{job="cloudops", instance="monitor:9101"}'
+        values: '0x6 1'
+    alert_rule_test:
+      - eval_time: 25s
+        alertname: CloudOpsMonitorDown
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: CloudOpsMonitorDown
+        exp_alerts:
+          - exp_labels: {job: cloudops, instance: 'monitor:9101', severity: critical}
+            exp_annotations:
+              summary: Prometheus cannot reach the CloudOps monitor.
+      - eval_time: 35s
+        alertname: CloudOpsMonitorDown
+        exp_alerts: []

@@ -19,3 +19,27 @@ format-check:
 	uv run --locked ruff format --check .
 
 check: lint format-check test
+
+.PHONY: deploy-preview
+deploy-preview:
+	bash scripts/deploy-preview.sh
+
+.PHONY: deploy-local
+deploy-local:
+	bash scripts/deploy-local.sh
+
+.PHONY: test-rollback
+test-rollback:
+	bash scripts/test-rollback.sh
+
+.PHONY: bg-start bg-blue bg-green bg-stop
+bg-start bg-blue bg-green bg-stop:
+	bash scripts/blue-green.sh $(@:bg-%=%)
+
+.PHONY: bg-versions
+bg-versions:
+	bash scripts/bg-versions.sh prepare
+
+.PHONY: bg-test-rollback
+bg-test-rollback:
+	bash scripts/bg-versions.sh test

@@ -47,3 +47,126 @@ reproducible infrastructure and observability.
 Early development. The initial focus is on establishing a reproducible
 development environment and building a small application that can
 serve as a foundation for deployment automation.
+
+## Local warehouse monitoring demo
+
+Run `docker compose up -d --build --wait` from the repository root.
+The monitor submits a synthetic scan, checks the saved receipt and waits
+30 seconds before repeating. Prometheus scrapes the monitor every 5 seconds.
+
+- [Grafana warehouse dashboard](http://127.0.0.1:3000/d/cloudops/cloudops-warehouse) allows local anonymous viewing.
+- [Prometheus targets](http://127.0.0.1:9090/targets) shows scrape status.
+- [Incident history](http://127.0.0.1:18000/incidents) reads the monitor's SQLite volume.
+- [Warehouse API](http://127.0.0.1:18001/docs) stores demo scans in memory.
+
+For a local fault drill, run
+`WAREHOUSE_SIMULATE_DATA_LOSS=1 docker compose up -d warehouse`.
+After three consecutive failures, check the active incident at
+`http://127.0.0.1:18000/incidents/active`. Restore normal operation with
+`WAREHOUSE_SIMULATE_DATA_LOSS=0 docker compose up -d warehouse`.
+The next verified scan closes the incident. Recreating the warehouse clears
+its in-memory parcels. Use synthetic data only.
+
+Run `docker compose down` to stop the stack and retain the named volumes.
+
+## Alertmanager
+
+[Local alerts](http://127.0.0.1:9093) are enabled by default without outbound
+notifications. The monitor opens a warehouse incident after three failures.
+A second rule detects failed monitor scrapes lasting 30 seconds. When a rule
+clears, check the monitor is reachable before treating it as recovery.
+
+Telegram delivery is optional. In Ubuntu, create a private directory with
+`mkdir -p -m 700 .cloudops-secrets .cloudops-secrets/state`.
+Use a local editor to save the bot token and numeric destination chat ID
+as separate single-line files named `telegram_token` and `telegram_chat`
+inside that directory. Set both files to owner-only permissions (0600).
+Never commit credentials. Start the bot in the intended chat first.
+
+To enable delivery, including notifications for current incidents, run:
+
+```bash
+export CLOUDOPS_UID=$(id -u) CLOUDOPS_GID=$(id -g)
+docker compose -f compose.yaml -f compose.telegram.yaml up -d --force-recreate --no-deps --wait alertmanager
+```
+
+Telegram mode uses separate notification state in the private directory.
+Use both Compose files with the exported IDs for subsequent updates.
+To return to local-only mode, run
+`docker compose up -d --force-recreate --no-deps --wait alertmanager`.
+
+## Local API deployment and rollback
+
+Run these commands from the repository root in Ubuntu with Docker, Git, Make,
+Bash, flock, curl, tar, sed and Python 3 available.
+
+- `make deploy-preview` starts a disposable API on an available localhost port.
+  Use the printed stop command when finished.
+- `make deploy-local` builds from committed HEAD and serves the API at
+  [local health](http://127.0.0.1:18080/health). Set `IMAGE_ID` to a trusted
+  full local Docker image ID to deploy that exact build instead.
+- `make test-rollback` uses port 18081 and a temporary copy of the committed
+  source. The candidate returns HTTP 200 with a broken status. The drill
+  requires deployment to fail and the original container and image to return
+  with healthy JSON. The drill removes its temporary container on success.
+
+These API containers run separately from the monitoring stack without its
+incident database or Telegram credentials. The local deployment stops the
+previous container briefly to reuse its port. It retains that container until
+the candidate passes Docker health, image identity and JSON checks. A failed
+upgrade restarts and verifies the previous container. The deployment still
+returns a failure so callers can detect the rejected release.
+
+Rollback covers startup checks only. A first deployment has no fallback.
+There is no background rollback after a successful deployment. To retire the
+local release, use `docker rm -f` with the exact container ID printed by the
+successful deployment.
+
+## Blue-green API lab
+
+Run `make bg-start` from the repository root to build blue from HEAD^ and
+green from HEAD. Override BLUE_REV and GREEN_REV with trusted Git revisions
+that include the same Docker build layout. The lab uses a separate Compose
+project and has no access to the live incident database or Telegram files.
+
+1. Run `curl -i http://127.0.0.1:18082/health` and look for X-CloudOps-Slot.
+2. Run `make bg-green` to check green internally, validate and reload Nginx,
+   then verify the slot header and JSON through the proxy.
+3. Run `make bg-blue` to route back. Both API containers stay running.
+4. Use `make bg-stop` to remove the lab before starting a new pair of builds.
+
+A rejected preflight leaves traffic unchanged. If verification fails during
+the switch, the script attempts to restore the prior route. There is no
+continuous failover. Both slots and the single proxy share one Docker host.
+
+### Test a failure after switching traffic
+
+Start the lab with blue v0.1.0 active. The following commands replace the
+lab's green slot only. They build temporary variants of the committed app.
+
+1. Run `make bg-versions` to prepare green v0.2.0 with a new /version endpoint.
+2. Run `make bg-green`, then `curl -i http://127.0.0.1:18082/version`.
+   Expect the green header and version 0.2.0. Run `make bg-blue` to return.
+3. Run `make bg-test-rollback`. A faulty v0.2.1 passes /health but reports
+   0.2.0 through /version. The switch compares the public response with
+   the cloudops.demo image label. A mismatch fails the deployment and
+   triggers a reload back to blue. The drill checks the original container
+   and API version, then prepares healthy v0.2.0 again on standby.
+
+The version check runs during a switch to a labeled demo image only.
+Clients may briefly reach the faulty version. To recover manually if the
+drill is interrupted, verify blue is healthy, run `make bg-blue`, then
+`make bg-versions` to replace the standby.
+
+## Continuous delivery to GitHub Container Registry
+
+Pull requests run the quality and Docker jobs. On a push to main, the Docker
+job also saves the smoke-tested, Trivy-scanned API image as a one-day Actions
+artifact. A separate publish job loads it, verifies the Docker image ID, and
+uses the workflow token to push `ghcr.io/kyan9400/cloudops:sha-<full-commit>`.
+Only the publish job requests package write permission.
+
+The job pulls the image by registry digest and compares its image ID with
+the tested build. Use the full digest reference from the Actions job summary
+to identify the exact release, since reruns can update a tag. Registry delivery
+does not update the local Compose stack or switch Nginx traffic.
