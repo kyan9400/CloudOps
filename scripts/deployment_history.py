@@ -79,13 +79,20 @@ def notify(text):
 
 
 @contextmanager
-def record(db, run, attempt, revision, image):
+def record(db, run, attempt, revision, image, *, drill=False):
     initialize(db)
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(
             """INSERT INTO deployments
-            (run,attempt,revision,image,started,outcome) VALUES(?,?,?,?,?,'running')""",
-            (run, attempt, revision, image, time.time()),
+            (run,attempt,revision,image,started,outcome,source) VALUES(?,?,?,?,?,'running',?)""",
+            (
+                run,
+                attempt,
+                revision,
+                image,
+                time.time(),
+                "local rollback drill" if drill else "agent",
+            ),
         )
     with tempfile.TemporaryDirectory(dir=db.parent) as directory:
         marker = Path(directory) / "result"
@@ -109,11 +116,20 @@ def record(db, run, attempt, revision, image):
                     (time.time(), elapsed, outcome, run, attempt),
                 )
             if outcome in OUTCOMES and os.getenv("CLOUDOPS_DEPLOY_TELEGRAM") == "1":
-                accepted = notify(
-                    f"CloudOps deployment · {outcome.replace('_', ' ').upper()}\n"
-                    f"main · {revision[:12]} · {elapsed:.1f} s\n"
-                    f"https://github.com/kyan9400/CloudOps/actions/runs/{run}"
-                )
+                status = outcome.replace("_", " ").upper()
+                if drill:
+                    message = (
+                        f"[LOCAL ROLLBACK DRILL] {status}\n"
+                        f"Candidate {revision[:12]} · {elapsed:.1f} s\n"
+                        "Intentional version mismatch test"
+                    )
+                else:
+                    message = (
+                        f"CloudOps deployment · {status}\n"
+                        f"main · {revision[:12]} · {elapsed:.1f} s\n"
+                        f"https://github.com/kyan9400/CloudOps/actions/runs/{run}"
+                    )
+                accepted = notify(message)
                 if accepted:
                     print(
                         f"Telegram accepted deployment notification for run {run}/{attempt}"

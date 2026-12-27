@@ -59,3 +59,7 @@ agent-watch:
 .PHONY: deployment-history
 deployment-history:
 	python3 scripts/deployment_history.py
+
+.PHONY: rollback-drill
+rollback-drill:
+	python3 -m scripts.rollback_drill
