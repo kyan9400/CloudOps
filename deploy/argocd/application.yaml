@@ -1,0 +1,49 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cloudops
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/kyan9400/CloudOps.git
+  destinations:
+    - namespace: cloudops-gitops
+      server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: PersistentVolumeClaim
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudops-gitops
+  namespace: argocd
+spec:
+  project: cloudops
+  source:
+    repoURL: https://github.com/kyan9400/CloudOps.git
+    targetRevision: main
+    path: deploy/helm/cloudops-api
+    helm:
+      skipTests: true
+      valuesObject:
+        replicaCount: 1
+        # Verified main run 52151240898
+        image: ghcr.io/kyan9400/cloudops@sha256:790d0a66e70d86512a5a113eac505d003bcd2d94560a037a26e1c822fd4d1527
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cloudops-gitops
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 1m
