@@ -157,3 +157,16 @@ The version check runs during a switch to a labeled demo image only.
 Clients may briefly reach the faulty version. To recover manually if the
 drill is interrupted, verify blue is healthy, run `make bg-blue`, then
 `make bg-versions` to replace the standby.
+
+## Continuous delivery to GitHub Container Registry
+
+Pull requests run the quality and Docker jobs. On a push to main, the Docker
+job also saves the smoke-tested, Trivy-scanned API image as a one-day Actions
+artifact. A separate publish job loads it, verifies the Docker image ID, and
+uses the workflow token to push `ghcr.io/kyan9400/cloudops:sha-<full-commit>`.
+Only the publish job requests package write permission.
+
+The job pulls the image by registry digest and compares its image ID with
+the tested build. Use the full digest reference from the Actions job summary
+to identify the exact release, since reruns can update a tag. Registry delivery
+does not update the local Compose stack or switch Nginx traffic.
