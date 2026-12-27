@@ -1,0 +1,65 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cloudops-load
+  namespace: cloudops
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: load
+          image: ghcr.io/kyan9400/cloudops@sha256:e81721517369c09e6397e81a40874b2a83b58eac31867ad40c6bd829b7bdae6f
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 300m
+              memory: 96Mi
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              import http.client
+              import time
+              from concurrent.futures import ThreadPoolExecutor
+
+              def worker(end):
+                  total = errors = 0
+                  while time.monotonic() < end:
+                      start = time.monotonic()
+                      conn = http.client.HTTPConnection("cloudops-api", timeout=3)
+                      total += 1
+                      try:
+                          conn.request("GET", "/health")
+                          response = conn.getresponse()
+                          if response.status != 200 or response.read() != b'{"status":"ok"}':
+                              errors += 1
+                      except (OSError, http.client.HTTPException):
+                          errors += 1
+                      finally:
+                          conn.close()
+                      time.sleep(max(0, start + 1 / 35 - time.monotonic()))
+                  return total, errors
+
+              print("Starting 90 seconds of internal health requests")
+              with ThreadPoolExecutor(max_workers=4) as pool:
+                  results = list(pool.map(worker, [time.monotonic() + 90] * 4))
+              total, errors = map(sum, zip(*results))
+              print(f"requests={total} errors={errors}")
+              raise SystemExit(int(errors > 0 or total == 0))
