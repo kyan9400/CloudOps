@@ -73,3 +73,7 @@ tf-drift-check:
 
 tf-drift-drill:
 	python3 -m scripts.tf_drift drill
+
+.PHONY: k8s-failure-drill
+k8s-failure-drill:
+	env -u PYTHONPATH python3 -u -m scripts.k8s_failure_drill

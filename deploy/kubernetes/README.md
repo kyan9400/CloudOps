@@ -173,3 +173,32 @@ image=$(docker inspect -f '{{.Image}}' cloudops-prometheus-1)
 docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint promtool \
   -v "$PWD/monitoring:/rules:ro" -w /rules "$image" test rules alerts.test.yml
 ```
+
+### Repeat the pod failure drill
+
+This command sends real firing and recovery notifications to the configured
+Telegram chat. Run it from the repository root in Ubuntu after enabling
+the Kind and Telegram overlays above. It uses the local Kind kubeconfig,
+kubectl-1.37, the Ubuntu Docker socket /run/cloudops-docker.sock and
+Prometheus on 127.0.0.1:9090. Start with a healthy, quiet lab.
+
+```bash
+make k8s-failure-drill
+```
+
+The Job runs a deliberately failing process using the pinned API image.
+Its API label lets the observer see it, while an unsatisfied readiness gate
+keeps it out of service traffic. The drill checks the exit code and log,
+waits for the pod failure alert and a successful Telegram request, then
+removes its own Job and checks recovery. The real API replicas stay in
+place. The API health checks are samples before, during and after the drill.
+
+The command compares shared Alertmanager counters with alert state. Other
+alerts or resets can invalidate the result. Check the chat separately to
+confirm receipt on a device. Stop with Ctrl+C if necessary. Cleanup checks
+the Job UID before deletion. If interrupted before cleanup, the Job expires
+five minutes after completion. Inspect any leftover Job before retrying.
+
+```bash
+k -n cloudops get jobs,pods -l drill=telegram-pod-failure
+```

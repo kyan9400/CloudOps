@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cloudops-failure-drill
+  namespace: cloudops
+  labels:
+    drill: telegram-pod-failure
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 100
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app: cloudops-api
+        drill: telegram-pod-failure
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      readinessGates:
+        - conditionType: lab.cloudops/never-serve
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: failure-drill
+          image: ghcr.io/kyan9400/cloudops@sha256:e81721517369c09e6397e81a40874b2a83b58eac31867ad40c6bd829b7bdae6f
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c", "raise SystemExit('CloudOps lab drill: intentional failure')"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 48Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
