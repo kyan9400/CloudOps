@@ -39,3 +39,45 @@ means Terraform proposes changes. Exit code 1 means the command failed.
 Keep terraform.tfstate on this machine. It maps Terraform addresses to
 Docker resources. Commit .terraform.lock.hcl with the configuration.
 Keep saved plans, state and local variable files out of Git.
+
+## Drift checks from the repository root
+
+- `make tf-plan` previews changes without saving or applying a plan.
+- `make tf-drift-check` prints CLEAN, DRIFT or CHECK FAILED. A nonzero
+  Make result calls for review. For automation that needs distinct exit
+  codes, run `python3 -m scripts.tf_drift check` directly. Terraform uses
+  0 for clean, 2 for changes and 1 for an error. Make can return 2 for
+  either kind of unsuccessful recipe.
+- `make tf-drift-drill` requires a clean plan and healthy staging at 256 MiB.
+  It raises the limit to 384 MiB and applies only a saved, memory-only
+  update to the original staging container. It checks the ID, start time,
+  health and final plan. If the repair fails it attempts to undo the injected
+  limit directly. The monitor skips a running drill to avoid test alerts.
+
+A plan compares the current checkout with Docker. A local configuration
+edit can trigger the same alert as a manual Docker change. Review the
+plan and Git diff before deciding which to keep.
+
+## Ubuntu user timer
+
+Run from the repository root at ~/projects/cloudops with Terraform in
+~/.local/bin, a working provider, and the existing private CloudOps Telegram
+files. The timer runs while the Ubuntu user manager is active. It reads
+the current checkout, so keep the scripts and Terraform directory available.
+
+```bash
+mkdir -p ~/.config/systemd/user
+install -m 644 deploy/systemd/cloudops-drift.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now cloudops-drift.timer
+systemctl --user list-timers cloudops-drift.timer
+journalctl --user -u cloudops-drift.service -n 15 --no-pager
+```
+
+The first check runs after 15 seconds. Subsequent checks run five minutes
+after completion. The service only plans. It sends a Telegram message on
+drift, check failure or return to clean. It stores the last acknowledged
+status under .cloudops-history and retries unacknowledged alerts on the
+next check if the condition persists. Start a check immediately with
+`systemctl --user start cloudops-drift.service`. Disable scheduled checks
+with `systemctl --user disable --now cloudops-drift.timer`.

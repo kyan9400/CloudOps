@@ -63,3 +63,13 @@ deployment-history:
 .PHONY: rollback-drill
 rollback-drill:
 	python3 -m scripts.rollback_drill
+
+.PHONY: tf-plan tf-drift-check tf-drift-drill
+tf-plan:
+	terraform -chdir=infra/terraform plan -input=false -lock-timeout=10s
+
+tf-drift-check:
+	python3 -m scripts.tf_drift check
+
+tf-drift-drill:
+	python3 -m scripts.tf_drift drill

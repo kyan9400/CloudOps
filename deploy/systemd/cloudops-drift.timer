@@ -1,0 +1,10 @@
+[Unit]
+Description=Check CloudOps staging every five minutes
+
+[Timer]
+OnActiveSec=15s
+OnUnitInactiveSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
