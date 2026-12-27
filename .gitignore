@@ -17,3 +17,6 @@ htmlcov/
 # Local incident history
 *.sqlite3
 *.sqlite3-*
+
+# Local Telegram credentials
+/.cloudops-secrets/

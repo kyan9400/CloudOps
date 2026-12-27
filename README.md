@@ -68,3 +68,29 @@ The next verified scan closes the incident. Recreating the warehouse clears
 its in-memory parcels. Use synthetic data only.
 
 Run `docker compose down` to stop the stack and retain the named volumes.
+
+## Alertmanager
+
+[Local alerts](http://127.0.0.1:9093) are enabled by default without outbound
+notifications. The monitor opens a warehouse incident after three failures.
+A second rule detects failed monitor scrapes lasting 30 seconds. When a rule
+clears, check the monitor is reachable before treating it as recovery.
+
+Telegram delivery is optional. In Ubuntu, create a private directory with
+`mkdir -p -m 700 .cloudops-secrets .cloudops-secrets/state`.
+Use a local editor to save the bot token and numeric destination chat ID
+as separate single-line files named `telegram_token` and `telegram_chat`
+inside that directory. Set both files to owner-only permissions (0600).
+Never commit credentials. Start the bot in the intended chat first.
+
+To enable delivery, including notifications for current incidents, run:
+
+```bash
+export CLOUDOPS_UID=$(id -u) CLOUDOPS_GID=$(id -g)
+docker compose -f compose.yaml -f compose.telegram.yaml up -d --force-recreate --no-deps --wait alertmanager
+```
+
+Telegram mode uses separate notification state in the private directory.
+Use both Compose files with the exported IDs for subsequent updates.
+To return to local-only mode, run
+`docker compose up -d --force-recreate --no-deps --wait alertmanager`.
