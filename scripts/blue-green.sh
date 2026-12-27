@@ -8,6 +8,8 @@ dc() { docker compose -p cloudops-bg -f compose.blue-green.yaml "$@"; }
 proxy() { dc exec -T proxy "$@" </dev/null; }
 route() {
     printf 'set $slot %s;\n' "$1" > .blue-green/next.conf
+    # Nginx runs as UID 101. Only the slot directive needs to be public.
+    chmod 0644 .blue-green/next.conf
     mv .blue-green/next.conf .blue-green/active.conf
 }
 check() {
