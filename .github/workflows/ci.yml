@@ -118,10 +118,16 @@ jobs:
       run:
         shell: bash
     permissions:
+      contents: read
       packages: write
     env:
       IMAGE_ID: ${{ needs.docker.outputs.image_id }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Download tested image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -140,17 +146,8 @@ jobs:
         run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Push commit tag and verify digest
-        run: |
-          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
-          tag="$repository:sha-$GITHUB_SHA"
-          docker tag "$IMAGE_ID" "$tag"
-          docker push "$tag" | tee "$RUNNER_TEMP/push.log"
-          digest=$(awk '/digest: sha256:/ {print $3}' "$RUNNER_TEMP/push.log")
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          reference="$repository@$digest"
-          docker pull "$reference"
-          test "$(docker image inspect --format '{{.Id}}' "$reference")" = "$IMAGE_ID"
-          printf 'Verified image %s\n\nDeploy by digest %s\n' "$tag" "$reference" >> "$GITHUB_STEP_SUMMARY"
+        id: publication
+        run: python3 -m scripts.publish_image
 
       - name: Clear registry credentials
         if: always()

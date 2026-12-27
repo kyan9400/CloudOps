@@ -34,7 +34,7 @@ def api(path):
     return json.loads(gh("api", f"repos/{REPO}/{path}"))
 
 
-def eligible(run, head):
+def completed_main(run, head):
     return (
         re.fullmatch("[a-f0-9]{40}", head)
         and run["head_sha"] == head
@@ -42,8 +42,48 @@ def eligible(run, head):
         and run["event"] == "push"
         and run["path"] == ".github/workflows/ci.yml"
         and run["status"] == "completed"
-        and run["conclusion"] == "success"
     )
+
+
+def eligible(run, head):
+    return completed_main(run, head) and run["conclusion"] == "success"
+
+
+def alert_failed_publication(run, head):
+    if not (
+        os.getenv("CLOUDOPS_DEPLOY_TELEGRAM") == "1"
+        and completed_main(run, head)
+        and run["conclusion"] == "failure"
+    ):
+        return
+    rid, attempt = int(run["id"]), int(run["run_attempt"])
+    key = f"{rid}/{attempt}"
+    marker = STATE.with_name("publication-alert")
+    if marker.exists() and marker.read_text().strip() == key:
+        return
+    jobs = api(f"actions/runs/{rid}/attempts/{attempt}/jobs")["jobs"]
+    failed = any(
+        job["name"] == PUBLISH
+        and job["conclusion"] == "failure"
+        and any(
+            step["name"] == "Push commit tag and verify digest"
+            and step["conclusion"] == "failure"
+            for step in job["steps"]
+        )
+        for job in jobs
+    )
+    if not failed or api("commits/main")["sha"] != head:
+        return
+    if history.notify(
+        f"CloudOps · GHCR publication failed\n"
+        f"main · {head[:12]} · workflow attempt {attempt}\n"
+        f"Push or verification failed. Deployment held.\n"
+        f"https://github.com/{REPO}/actions/runs/{rid}/attempts/{attempt}"
+    ):
+        tmp = marker.with_suffix(".tmp")
+        tmp.write_text(key + "\n")
+        tmp.replace(marker)
+        print(f"Telegram accepted publication failure alert for {key}")
 
 
 def image_from_log(log, head):
@@ -97,6 +137,8 @@ def poll(apply, version):
     head = api("commits/main")["sha"]
     runs = api("actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1")
     if not runs["workflow_runs"] or not eligible(runs["workflow_runs"][0], head):
+        if apply and runs["workflow_runs"]:
+            alert_failed_publication(runs["workflow_runs"][0], head)
         print("No successful release for current main. Holding traffic.")
         return
     run = runs["workflow_runs"][0]
