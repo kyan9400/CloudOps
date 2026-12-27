@@ -1,0 +1,13 @@
+replicaCount: 1
+# Verified GitHub Actions run 52144986730 (main c12d32f).
+image: ghcr.io/kyan9400/cloudops@sha256:7ca24ace0d11d39690908f8d61303934492d1a3967b2098b9f49ebdbd90ffee5
+storage:
+  className: standard
+  size: 256Mi
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: "1"
+    memory: 256Mi

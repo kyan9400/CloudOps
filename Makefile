@@ -77,3 +77,7 @@ tf-drift-drill:
 .PHONY: k8s-failure-drill
 k8s-failure-drill:
 	env -u PYTHONPATH python3 -u -m scripts.k8s_failure_drill
+
+.PHONY: helm-rollback-drill
+helm-rollback-drill:
+	env -u PYTHONPATH python3 -u -m scripts.helm_rollback_drill
