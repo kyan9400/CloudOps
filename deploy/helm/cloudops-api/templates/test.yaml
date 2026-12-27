@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-smoke
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 90
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: smoke
+      image: {{ .Values.image | quote }}
+      command: ["python", "-c"]
+      args:
+        - |
+          import json
+          from urllib.request import urlopen
+
+          def get(path):
+              with urlopen("http://{{ .Release.Name }}-api" + path, timeout=8) as response:
+                  if response.status != 200:
+                      raise SystemExit(path + " failed")
+                  return json.load(response)
+
+          if get("/health") != {"status": "ok"} or not isinstance(get("/incidents"), list):
+              raise SystemExit("Unexpected API response")
+          print("Health and incident history passed")
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 20m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 96Mi

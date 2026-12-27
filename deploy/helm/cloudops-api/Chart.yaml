@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloudops-api
+description: CloudOps API with independent SQLite storage for a single-node Kind lab
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
