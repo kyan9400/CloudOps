@@ -24,3 +24,14 @@ htmlcov/
 # Local Nginx routing state
 /.blue-green/
 /.cloudops-history/
+
+# Terraform local state, input values, plans and diagnostics
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
