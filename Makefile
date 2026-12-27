@@ -47,3 +47,11 @@ bg-test-rollback:
 .PHONY: bg-deploy
 bg-deploy:
 	bash scripts/blue-green.sh deploy
+
+.PHONY: agent-check agent-once agent-watch
+agent-check:
+	python3 scripts/deploy_agent.py
+agent-once:
+	python3 scripts/deploy_agent.py --apply
+agent-watch:
+	python3 -u scripts/deploy_agent.py --apply --watch

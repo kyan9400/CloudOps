@@ -198,3 +198,28 @@ This is a manually triggered rollout to the isolated API lab on port 18082.
 No background watcher runs. The image override applies to this deployment
 only. Stopping and starting the lab rebuilds local images. The separate
 monitoring stack on port 18000 continues using its own Compose configuration.
+
+## Local pull-based deployment agent
+
+Run from a trusted checkout in Ubuntu with the blue-green lab running,
+Python 3.12, Docker, and an authenticated GitHub CLI with Actions read access.
+The agent uses gh from PATH or the default Windows gh.exe location in WSL.
+
+- `make agent-check` inspects the latest main release without deploying.
+- `make agent-once` checks once and applies a new release to the local lab.
+- `make agent-watch` checks immediately and every five minutes in the
+  foreground. Stop it with Ctrl+C between checks. No system service is installed.
+
+The agent requires a successful ci.yml push run at the current main commit,
+a successful GHCR job, a commit-specific push digest matching the pull log,
+and the tested Docker image ID. It passes those values to the local blue-green
+script. It never checks out remote scripts. Missing logs, expired evidence or
+changed Docker log formats can prevent delivery. The expected API version is
+0.1.0. For a planned version change, use the matching value with
+`python3 scripts/deploy_agent.py --apply --watch --api-version 0.2.0`.
+
+Each apply attempt records the commit, run ID and attempt number before
+deployment in `.blue-green/agent-attempt`. After a failure or manual rollback,
+the same attempt stays skipped. Inspect the active slot and fix the cause
+before retrying manually with `make bg-deploy` or publishing a fresh release.
+The agent polls for releases only. The monitoring stack runs separately.
