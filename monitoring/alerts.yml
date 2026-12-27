@@ -15,3 +15,34 @@ groups:
           severity: critical
         annotations:
           summary: Prometheus cannot reach the CloudOps monitor.
+  - name: kubernetes
+    interval: 10s
+    rules:
+      - alert: CloudOpsKubernetesPodFailure
+        expr: cloudops_k8s_failed_pods > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: An API pod has been failing for 30s. Check pod events and container logs.
+      - alert: CloudOpsKubernetesHighCPU
+        expr: cloudops_k8s_cpu_percent > 2 * cloudops_k8s_cpu_target_percent
+        for: 120s
+        labels:
+          severity: warning
+        annotations:
+          summary: Average API CPU exceeded twice the HPA target for 2m. Check load and the replica cap.
+      - alert: CloudOpsKubernetesReplicasUnavailable
+        expr: cloudops_k8s_ready_replicas < cloudops_k8s_desired_replicas
+        for: 90s
+        labels:
+          severity: critical
+        annotations:
+          summary: Fewer API replicas are ready than requested for 90s. Check scheduling and readiness.
+      - alert: CloudOpsKubernetesObserverDown
+        expr: (up{job="cloudops-kind"} == 0) or (cloudops_k8s_objects_up == 0)
+        for: 60s
+        labels:
+          severity: warning
+        annotations:
+          summary: Kubernetes metrics have been unavailable for 1m. Check the observer and its permissions.

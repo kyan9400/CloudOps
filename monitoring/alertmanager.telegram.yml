@@ -14,5 +14,5 @@ receivers:
         message: |-
           <b>CloudOps · {{ .Status | toUpper }}</b>
           {{ range .Alerts }}{{ .Labels.alertname }} · {{ .Labels.instance }}
-          {{ if eq .Status "firing" }}{{ .Annotations.summary }}{{ else }}Alert cleared. Check the dashboard for current scan status.{{ end }}
+          {{ if eq .Status "firing" }}{{ .Annotations.summary }}{{ else }}Alert cleared. Check the dashboard for current status.{{ end }}
           {{ end }}
