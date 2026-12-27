@@ -85,3 +85,7 @@ helm-rollback-drill:
 .PHONY: gitops-drift-drill
 gitops-drift-drill:
 	env -u PYTHONPATH python3 -u -m scripts.gitops_drift_drill
+
+.PHONY: gitops-promote
+gitops-promote:
+	env -u PYTHONPATH python3 -u -m scripts.gitops_promote

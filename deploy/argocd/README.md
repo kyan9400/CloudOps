@@ -49,11 +49,40 @@ resource types. The controller can reconcile these objects without write
 access to the cloudops or cloudops-helm deployments. Automatic pruning is
 off. Do not remove the namespace if you need the database.
 
-The bootstrap files, including the image override in application.yaml,
-are applied manually. A push to main can change the chart but does not
-automatically promote a new GHCR image here. To promote one, verify the
-successful publication, update the digest in application.yaml and reapply
-that file. The systemd watcher independently updates the Docker lab.
+## Promote a verified main image
+
+Argo CD reads `deploy/helm/cloudops-api/values-gitops.yaml` from main.
+The Docker lab watcher and the default Helm release are independent.
+
+One-time migration for existing installations: wait until the values file
+is on main, then run `k apply -f deploy/argocd/application.yaml` from the
+repository root using the local Kind helper above. Check that the inline
+image override is gone and the Application is Synced and Healthy. Applying
+early would make Argo request a missing file.
+
+For a new release, use a clean feature branch and an authenticated GitHub
+CLI with access to workflow logs. Run `make gitops-promote` from Ubuntu.
+The command checks the latest main push workflow and its successful GHCR
+job, compares the pushed and pulled digests and edits only the local values
+file. It exits without editing if the same digest is already selected.
+GitHub must still retain the job logs.
+
+Review the run and digest with
+`git diff -- deploy/helm/cloudops-api/values-gitops.yaml`. Run `make check`
+and `helm lint deploy/helm/cloudops-api -f deploy/helm/cloudops-api/values-gitops.yaml`.
+Commit the values change separately and review it through a pull request.
+After merge, watch the Application and verify the actual workload.
+
+```bash
+k -n argocd get application cloudops-gitops -w
+# After the new revision syncs, press Ctrl+C
+k -n cloudops-gitops rollout status deployment/cloudops-gitops-api --timeout=180s
+k -n cloudops-gitops get deployment cloudops-gitops-api -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
+
+Compare the digest to the approved values file. To roll back, revert the
+promotion commit through another pull request and repeat the checks.
+A direct edit to the Deployment can be undone by self-healing.
 
 ## Test drift correction
 
