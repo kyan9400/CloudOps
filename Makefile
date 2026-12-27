@@ -43,3 +43,7 @@ bg-versions:
 .PHONY: bg-test-rollback
 bg-test-rollback:
 	bash scripts/bg-versions.sh test
+
+.PHONY: bg-deploy
+bg-deploy:
+	bash scripts/blue-green.sh deploy

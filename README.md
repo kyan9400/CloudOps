@@ -170,3 +170,31 @@ The job pulls the image by registry digest and compares its image ID with
 the tested build. Use the full digest reference from the Actions job summary
 to identify the exact release, since reruns can update a tag. Registry delivery
 does not update the local Compose stack or switch Nginx traffic.
+
+## Deploy a verified GHCR release to the blue-green lab
+
+Start the lab once with `make bg-start`. In Ubuntu, run the following from
+the repository root for the first verified release (Actions run 52102642222).
+
+```bash
+make bg-deploy \
+  IMAGE_REF=ghcr.io/kyan9400/cloudops@sha256:bb4d09718534430337c862a5c40328dd281444d43fe7d2aba32cda50e29d5752 \
+  IMAGE_ID=sha256:dbccc73e0e20b70ee4da7292fcea8b673e13093df57863763376f9dad17aa3ad \
+  API_VERSION=0.1.0
+```
+
+For another release, take the digest reference from the successful main
+publish job summary and the Docker image ID from its image load log. Check
+the expected API version in the release source. The registry digest identifies
+the manifest. The image ID identifies the Docker image configuration.
+
+The command checks the current route, pulls by digest, verifies the image ID
+and updates the standby slot only. After Nginx reloads, it checks the route,
+health, running image and OpenAPI version. A failed switch restores the old
+route and returns an error. Repeating the active release verifies it in place.
+Inspect the serving slot with `curl -i http://127.0.0.1:18082/health`.
+
+This is a manually triggered rollout to the isolated API lab on port 18082.
+No background watcher runs. The image override applies to this deployment
+only. Stopping and starting the lab rebuilds local images. The separate
+monitoring stack on port 18000 continues using its own Compose configuration.
