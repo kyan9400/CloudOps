@@ -81,3 +81,26 @@ status under .cloudops-history and retries unacknowledged alerts on the
 next check if the condition persists. Start a check immediately with
 `systemctl --user start cloudops-drift.service`. Disable scheduled checks
 with `systemctl --user disable --now cloudops-drift.timer`.
+
+## Terraform checks in GitHub Actions
+
+The Terraform job runs alongside Python checks. Both must pass before
+the Docker build can run. From a clean checkout in this directory:
+
+```bash
+terraform fmt -check -diff -recursive
+terraform init -backend=false -input=false -lockfile=readonly
+terraform validate -no-color
+terraform test -no-color
+```
+
+Before initialization, CI runs the pinned Trivy container against the
+configuration with a read-only mount and networking disabled. It uses
+embedded checks and fails on HIGH or CRITICAL findings. Update the pinned
+scanner to refresh those checks.
+
+Trivy alone missed privileged mode and a writable root filesystem in a
+local Docker test case. The mock Docker tests enforce these settings,
+the non-root user, dropped capabilities, isolation and digest validation.
+The tests use plan mode. CI does not need the Ubuntu Docker socket,
+Telegram credentials or local state. The Ubuntu timer checks live drift.
