@@ -64,10 +64,10 @@ spec:
               drop: ["ALL"]
           resources: &limits
             requests:
-              cpu: 50m
+              cpu: 100m
               memory: 64Mi
             limits:
-              cpu: 500m
+              cpu: "1"
               memory: 256Mi
       containers:
         - name: api
@@ -88,14 +88,15 @@ spec:
               path: /health
               port: http
             timeoutSeconds: 3
-            periodSeconds: 5
-            failureThreshold: 24
+            periodSeconds: 2
+            failureThreshold: 90
           readinessProbe:
             httpGet:
               path: /incidents?limit=1
               port: http
             timeoutSeconds: 3
-            periodSeconds: 5
+            periodSeconds: 2
+            failureThreshold: 2
           livenessProbe:
             httpGet:
               path: /health
