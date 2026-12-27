@@ -1,0 +1,13 @@
+services:
+  prometheus:
+    networks: [default, kind]
+    volumes:
+      - ./monitoring/kind.scrape.yml:/etc/prometheus/optional/kind.yml:ro
+  grafana:
+    volumes:
+      - ./monitoring/kind.json:/etc/cloudops/kind.json:ro
+
+networks:
+  kind:
+    external: true
+    name: kind

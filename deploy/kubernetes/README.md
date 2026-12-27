@@ -84,3 +84,44 @@ k -n cloudops delete job cloudops-load --ignore-not-found
 k -n cloudops delete hpa cloudops-api
 k -n cloudops scale deployment/cloudops-api --replicas=2
 ```
+
+## Observe autoscaling with the existing Compose stack
+
+Run from the repository root with the Kind context, Ubuntu Docker engine,
+API and HPA from above. Start the regular CloudOps Compose stack first.
+The optional overlay adds Prometheus to the Docker network named kind and
+mounts a scrape file and dashboard. Use both Compose files for subsequent
+updates to these two services. Their existing data volumes are reused.
+
+```bash
+k apply -k deploy/kubernetes/observability
+k -n cloudops rollout status deployment/cloudops-observer --timeout=180s
+docker compose -f compose.yaml -f compose.kind.yaml config -q
+docker compose -f compose.yaml -f compose.kind.yaml up -d --no-deps --wait prometheus grafana
+```
+
+Open [Kubernetes autoscaling](http://127.0.0.1:3000/d/cloudops-kind/cloudops-c2b7-kubernetes-autoscaling)
+and [Prometheus targets](http://127.0.0.1:9090/targets). Allow two scrapes.
+Check that cloudops-kind is up and both Kubernetes reads and API health
+show Yes. Run the bounded Job above. Compare desired and ready replicas
+with the CPU target and the events in `k -n cloudops describe hpa cloudops-api`.
+After the test, allow for the metrics sampling interval and stabilization.
+The timestamp tracks the most recent scale decision. Inspect replica history
+for earlier changes. Missing CPU samples or an absent first scale time
+can produce gaps.
+
+Every 10 seconds, Prometheus scrapes a Python observer running in Kind.
+Its dedicated service account has get access to only the cloudops-api
+Deployment and HPA in the cloudops namespace. The token stays in the pod.
+The observer also times one internal GET /health including connection setup.
+This graph measures synthetic probes, not all requests or warehouse scans.
+NodePort 30103 serves unauthenticated metrics to clients that can reach
+the Kind node. Use only in this private lab and do not publish that port.
+
+To remove the integration while keeping the API, HPA and other dashboards,
+restore the base Compose services before removing the observer.
+
+```bash
+docker compose -f compose.yaml up -d --no-deps --wait prometheus grafana
+k delete -k deploy/kubernetes/observability
+```
