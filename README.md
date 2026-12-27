@@ -121,3 +121,20 @@ Rollback covers startup checks only. A first deployment has no fallback.
 There is no background rollback after a successful deployment. To retire the
 local release, use `docker rm -f` with the exact container ID printed by the
 successful deployment.
+
+## Blue-green API lab
+
+Run `make bg-start` from the repository root to build blue from HEAD^ and
+green from HEAD. Override BLUE_REV and GREEN_REV with trusted Git revisions
+that include the same Docker build layout. The lab uses a separate Compose
+project and has no access to the live incident database or Telegram files.
+
+1. Run `curl -i http://127.0.0.1:18082/health` and look for X-CloudOps-Slot.
+2. Run `make bg-green` to check green internally, validate and reload Nginx,
+   then verify the slot header and JSON through the proxy.
+3. Run `make bg-blue` to route back. Both API containers stay running.
+4. Use `make bg-stop` to remove the lab before starting a new pair of builds.
+
+A rejected preflight leaves traffic unchanged. If verification fails during
+the switch, the script attempts to restore the prior route. There is no
+continuous failover. Both slots and the single proxy share one Docker host.

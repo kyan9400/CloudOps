@@ -31,3 +31,7 @@ deploy-local:
 .PHONY: test-rollback
 test-rollback:
 	bash scripts/test-rollback.sh
+
+.PHONY: bg-start bg-blue bg-green bg-stop
+bg-start bg-blue bg-green bg-stop:
+	bash scripts/blue-green.sh $(@:bg-%=%)

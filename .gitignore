@@ -20,3 +20,6 @@ htmlcov/
 
 # Local Telegram credentials
 /.cloudops-secrets/
+
+# Local Nginx routing state
+/.blue-green/
