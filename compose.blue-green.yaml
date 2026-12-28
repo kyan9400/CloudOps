@@ -3,6 +3,8 @@ x-api: &api
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   mem_limit: 256m
+  healthcheck:
+    timeout: 15s
   cpus: 1.0
   pull_policy: never
 
@@ -14,6 +16,8 @@ services:
     <<: *api
     image: cloudops-lab-green:local
   proxy:
+    cpus: 0.35
+    mem_limit: 128m
     image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     entrypoint: ["nginx", "-g", "daemon off;"]
     user: "101:101"

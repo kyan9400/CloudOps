@@ -6,6 +6,8 @@ x-python: &python
   security_opt: ["no-new-privileges:true"]
   cpus: 1.0
   mem_limit: 256m
+  healthcheck:
+    timeout: 15s
 
 services:
   api:
@@ -40,9 +42,9 @@ services:
     volumes:
       - incidents:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9101/metrics', timeout=2)"]
-      interval: 5s
-      timeout: 3s
+      test: ["CMD", "python", "-S", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9101/metrics', timeout=2)"]
+      interval: 15s
+      timeout: 15s
       retries: 5
     depends_on:
       warehouse:
@@ -64,12 +66,14 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9102/metrics',timeout=2)"]
-      interval: 5s
-      timeout: 3s
+      test: ["CMD", "python", "-S", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:9102/metrics',timeout=2)"]
+      interval: 15s
+      timeout: 15s
       retries: 5
 
   prometheus:
+    cpus: 0.65
+    mem_limit: 384m
     image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     ports:
       - "127.0.0.1:9090:9090"
@@ -84,6 +88,8 @@ services:
       - prometheus-data:/prometheus
 
   alertmanager:
+    cpus: 0.35
+    mem_limit: 192m
     image: prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
@@ -101,6 +107,8 @@ services:
       retries: 10
 
   grafana:
+    cpus: 0.75
+    mem_limit: 1536m
     image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     ports:
       - "127.0.0.1:3000:3000"

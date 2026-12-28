@@ -29,7 +29,15 @@ resource "docker_container" "api" {
   cpus          = "1"
   security_opts = ["no-new-privileges:true"]
   wait          = true
-  wait_timeout  = 60
+  wait_timeout  = 360
+
+  healthcheck {
+    test         = ["CMD", "python", "-S", "-c", "from urllib.request import urlopen; r = urlopen('http://127.0.0.1:8000/health', timeout=2); import sys; sys.exit(0 if r.status == 200 else 1)"]
+    interval     = "30s"
+    timeout      = "15s"
+    start_period = "5s"
+    retries      = 3
+  }
 
   capabilities {
     drop = ["ALL"]
