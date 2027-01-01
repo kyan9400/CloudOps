@@ -93,3 +93,7 @@ gitops-promote:
 .PHONY: soak-test
 soak-test:
 	env -u PYTHONPATH python3 -u -m scripts.soak
+
+.PHONY: perf-baseline perf-check
+perf-baseline perf-check:
+	env -u PYTHONPATH python3 -u -m scripts.performance $(@:perf-%=%)

@@ -219,7 +219,7 @@ def measure(slot, initial, rate, duration, started, rows, counts, times):
 
 def report(folder, started, slot, image, rate, duration, rows, times, counts, status):
     end = int(time.time() * 1000)
-    link = f"{GRAFANA}/d/{DASHBOARD}/cloudops-soak?from={started * 1000}&to={end}"
+    link = f"{GRAFANA}/d/{DASHBOARD}/cloudops-soak?from={int(started * 1000)}&to={end}"
     summary = [
         "# CloudOps soak test",
         "",
@@ -258,18 +258,23 @@ def report(folder, started, slot, image, rate, duration, rows, times, counts, st
     print("Report:", folder / "report.md")
 
 
-def main():
+def settings():
     rate = int(os.getenv("SOAK_RPS", "15"))
     duration = int(os.getenv("SOAK_SECONDS", "900"))
     if not 1 <= rate <= 40 or not 30 <= duration <= 3600:
         raise SystemExit("Set SOAK_RPS to 1–40 and SOAK_SECONDS to 30–3600")
+    return rate, duration
+
+
+def main():
+    rate, duration = settings()
     ROOT.mkdir(exist_ok=True)
     with (ROOT / "soak.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         slot, _ = request()
         containers = inspect(slot)
         grafana("dashboards/uid/" + DASHBOARD)
-        started = int(time.time())
+        started = time.time()
         folder = (
             ROOT
             / "soaks"
@@ -304,6 +309,16 @@ def main():
                 counts,
                 status,
             )
+
+        return folder, {
+            "workload": "nginx-health-v1",
+            "run": folder.name,
+            "image": containers["app"][4],
+            "rate": rate,
+            "duration": duration,
+            "p95_ms": percentile(times, 0.95),
+            "rps": len(times) / (rows[-1]["timestamp"] - started),
+        }
 
 
 if __name__ == "__main__":

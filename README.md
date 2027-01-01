@@ -339,6 +339,30 @@ under `.cloudops-history/soaks/<UTC timestamp>/`. Runs with samples
 also include `samples.csv`. Reports stay outside Git. The exporter
 ignores samples older than 45 seconds.
 
+### Detect a performance regression locally
+
+Use the same machine and a similar background workload for both runs.
+On a known-good release, run the first command once. After deploying the
+candidate, run the second command with identical settings.
+
+```bash
+make perf-baseline SOAK_SECONDS=60 SOAK_RPS=15
+make perf-check SOAK_SECONDS=60 SOAK_RPS=15
+```
+
+Both commands run the live soak test. Omitting the settings uses 900 seconds
+and 15 requests per second. The baseline lives in
+`.cloudops-history/baselines/` under a filename keyed by workload, rate
+and duration. Archive the file before intentionally collecting a new baseline.
+Only successful runs can become a baseline.
+
+A check exits nonzero when p95 latency rises by at least **both** 25% and
+5 ms, or successful wall-clock throughput falls by more than 10%. These
+local thresholds are starting points. Investigate background load and
+clock changes before attributing a failure to a release. See `comparison.md`
+next to the candidate's soak report. A failed soak stops before comparison.
+The local check does not change GitHub branch protection or deployment.
+
 ### Repeatable local rollback drill
 
 Run `make rollback-drill` in the local blue-green lab. Both slots must be
