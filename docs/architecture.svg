@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="824" viewBox="0 0 1160 824" role="img" aria-labelledby="title desc">
+<title id="title">CloudOps architecture</title>
+<desc id="desc">A warehouse monitor writes and reads parcels and saves incidents in SQLite. A local agent verifies published images and controls Nginx canaries. Prometheus collects metrics for Grafana. Alertmanager handles warehouse alerts. The agent sends release notifications separately.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path fill="#536e7f" d="M0 0 10 5 0 10Z"/></marker></defs>
+<rect width="1160" height="824" fill="#f7f9fc"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1160" height="74" rx="0" fill="#112c40" stroke="none"/>
+<text x="36" y="47" fill="white" font-size="31" font-weight="700">CloudOps</text>
+<text x="207" y="46" fill="#bfd6e4" font-size="23" font-weight="400">Local system architecture</text>
+<text x="967" y="44" fill="#8ee1d2" font-size="16" font-weight="700">UBUNTU  /  WSL2</text>
+<rect x="36" y="97" width="42" height="30" rx="6" fill="#006d62" stroke="none"/>
+<text x="46" y="118" fill="white" font-size="18" font-weight="700">01</text>
+<text x="90" y="120" fill="#006d62" font-size="23" font-weight="700">Did the warehouse save the scan?</text>
+<rect x="36" y="143" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="51" y="172" fill="#006d62" font-size="21" font-weight="700">Warehouse API</text>
+<text x="51" y="200" fill="#435b6d" font-size="17" font-weight="400">POST /scans</text>
+<text x="51" y="224" fill="#435b6d" font-size="17" font-weight="400">GET /parcels/{barcode}</text>
+<rect x="316" y="143" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="331" y="172" fill="#006d62" font-size="21" font-weight="700">Synthetic monitor</text>
+<text x="331" y="200" fill="#435b6d" font-size="17" font-weight="400">Send a unique barcode</text>
+<text x="331" y="224" fill="#435b6d" font-size="17" font-weight="400">Compare both receipts</text>
+<rect x="596" y="143" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="611" y="172" fill="#006d62" font-size="21" font-weight="700">SQLite incidents</text>
+<text x="611" y="200" fill="#435b6d" font-size="17" font-weight="400">Open on failure three</text>
+<text x="611" y="224" fill="#435b6d" font-size="17" font-weight="400">Close on verified scan</text>
+<rect x="876" y="143" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="891" y="172" fill="#006d62" font-size="21" font-weight="700">Incident API</text>
+<text x="891" y="200" fill="#435b6d" font-size="17" font-weight="400">Read active incidents</text>
+<text x="891" y="224" fill="#435b6d" font-size="17" font-weight="400">Review incident history</text>
+<path d="M286 194H313" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)" marker-start="url(#arr)"/>
+<path d="M566 194H593" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M846 194H873" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="36" y="258" width="1088" height="44" rx="10" fill="#fcece5" stroke="none"/>
+<text x="51" y="286" fill="#aa4020" font-size="18" font-weight="700">Fault drill</text>
+<text x="166" y="286" fill="#aa4020" font-size="18" font-weight="700">Health 200     /     Scan 201     /     Lookup 404</text>
+<text x="633" y="286" fill="#aa4020" font-size="18" font-weight="400">The receipt exists, but the parcel is missing.</text>
+<rect x="36" y="327" width="42" height="30" rx="6" fill="#2655bc" stroke="none"/>
+<text x="46" y="348" fill="white" font-size="18" font-weight="700">02</text>
+<text x="90" y="350" fill="#2655bc" font-size="23" font-weight="700">Should the new version receive more traffic?</text>
+<rect x="36" y="373" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="51" y="402" fill="#2655bc" font-size="21" font-weight="700">GitHub Actions</text>
+<text x="51" y="430" fill="#435b6d" font-size="17" font-weight="400">Test, scan and build</text>
+<text x="51" y="454" fill="#435b6d" font-size="17" font-weight="400">Publish on main</text>
+<rect x="316" y="373" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="331" y="402" fill="#2655bc" font-size="21" font-weight="700">GHCR</text>
+<text x="331" y="430" fill="#435b6d" font-size="17" font-weight="400">Store the tested image</text>
+<text x="331" y="454" fill="#435b6d" font-size="17" font-weight="400">Pin by digest</text>
+<rect x="596" y="373" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="611" y="402" fill="#2655bc" font-size="21" font-weight="700">Local agent</text>
+<text x="611" y="430" fill="#435b6d" font-size="17" font-weight="400">Verify release evidence</text>
+<text x="611" y="454" fill="#435b6d" font-size="17" font-weight="400">Start the standby slot</text>
+<rect x="876" y="373" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="891" y="402" fill="#2655bc" font-size="21" font-weight="700">Nginx proxy</text>
+<text x="891" y="430" fill="#435b6d" font-size="17" font-weight="400">Route to blue and green</text>
+<text x="891" y="454" fill="#435b6d" font-size="17" font-weight="400">Check GET /health</text>
+<path d="M286 424h27" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M566 424h27" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M846 424h27" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="36" y="488" width="1088" height="52" rx="10" fill="#e7efff" stroke="none"/>
+<text x="51" y="521" fill="#2655bc" font-size="18" font-weight="700">Canary</text>
+<text x="157" y="521" fill="#2655bc" font-size="19" font-weight="700">10%</text>
+<path d="M207 514h32" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<text x="254" y="521" fill="#2655bc" font-size="19" font-weight="700">25%</text>
+<path d="M304 514h32" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<text x="351" y="521" fill="#2655bc" font-size="19" font-weight="700">50%</text>
+<path d="M401 514h32" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<text x="448" y="521" fill="#2655bc" font-size="19" font-weight="700">100%</text>
+<text x="567" y="520" fill="#2655bc" font-size="18" font-weight="400">On failure, restore the original route and check recovery.</text>
+<rect x="36" y="565" width="42" height="30" rx="6" fill="#112c40" stroke="none"/>
+<text x="46" y="586" fill="white" font-size="18" font-weight="700">03</text>
+<text x="90" y="588" fill="#112c40" font-size="23" font-weight="700">How do we see what happened?</text>
+<rect x="36" y="611" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="51" y="640" fill="#112c40" font-size="21" font-weight="700">Metrics sources</text>
+<text x="51" y="668" fill="#435b6d" font-size="17" font-weight="400">Warehouse monitor</text>
+<text x="51" y="692" fill="#435b6d" font-size="17" font-weight="400">Deployment exporter</text>
+<rect x="316" y="611" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="331" y="640" fill="#112c40" font-size="21" font-weight="700">Prometheus</text>
+<text x="331" y="668" fill="#435b6d" font-size="17" font-weight="400">Scrape measurements</text>
+<text x="331" y="692" fill="#435b6d" font-size="17" font-weight="400">Evaluate alert rules</text>
+<rect x="596" y="611" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="611" y="640" fill="#112c40" font-size="21" font-weight="700">Grafana</text>
+<text x="611" y="668" fill="#435b6d" font-size="17" font-weight="400">Query Prometheus</text>
+<text x="611" y="692" fill="#435b6d" font-size="17" font-weight="400">Show trends and results</text>
+<rect x="876" y="611" width="248" height="102" rx="10" fill="white" stroke="#c7d6df"/>
+<text x="891" y="640" fill="#112c40" font-size="21" font-weight="700">Alertmanager</text>
+<text x="891" y="668" fill="#435b6d" font-size="17" font-weight="400">Route warehouse alerts</text>
+<text x="891" y="692" fill="#435b6d" font-size="17" font-weight="400">Optional Telegram bot</text>
+<path d="M286 662h27" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M566 662h27" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M440 714V733H1000V716" fill="none" stroke="#536e7f" stroke-width="2" marker-end="url(#arr)"/>
+<text x="36" y="782" fill="#112c40" font-size="18" font-weight="700">Deployment notifications</text>
+<text x="275" y="782" fill="#435b6d" font-size="18" font-weight="400">The agent sends release results directly to Telegram when enabled.</text>
+</g>
+</svg>
