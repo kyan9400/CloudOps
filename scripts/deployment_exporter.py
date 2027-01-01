@@ -1,5 +1,8 @@
 """Read the agent's deployment history without access to Docker or Telegram."""
 
+import json
+import math
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -56,6 +59,41 @@ class DeploymentMetrics:
         yield from (counts, seconds, latest, finished)
 
 
+class SoakMetrics:
+    """Expose only recent numeric samples from the local load generator."""
+
+    def collect(self):
+        try:
+            sample = json.loads(DB.with_name("soak.json").read_text())
+        except (OSError, ValueError):
+            return
+        if not isinstance(sample, dict):
+            return
+        timestamp = sample.get("timestamp")
+        if type(timestamp) not in (int, float) or not 0 <= time.time() - timestamp < 45:
+            return
+        for key in (
+            "timestamp",
+            "started",
+            "rps",
+            "errors",
+            "skipped",
+            "p95_ms",
+            "p99_ms",
+            "app_cpu",
+            "proxy_cpu",
+            "app_ram",
+            "proxy_ram",
+            "app_restarts",
+            "proxy_restarts",
+        ):
+            value = sample.get(key)
+            if type(value) in (int, float) and 0 <= value < math.inf:
+                yield GaugeMetricFamily(
+                    "cloudops_soak_" + key, "Local soak test " + key, value=value
+                )
+
+
 @app.get("/deployments")
 def history():
     return recent(DB)
@@ -65,4 +103,5 @@ def history():
 def metrics():
     registry = CollectorRegistry()
     registry.register(DeploymentMetrics(DB))
+    registry.register(SoakMetrics())
     return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)

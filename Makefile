@@ -89,3 +89,7 @@ gitops-drift-drill:
 .PHONY: gitops-promote
 gitops-promote:
 	env -u PYTHONPATH python3 -u -m scripts.gitops_promote
+
+.PHONY: soak-test
+soak-test:
+	env -u PYTHONPATH python3 -u -m scripts.soak

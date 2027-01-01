@@ -308,6 +308,37 @@ Environment=CLOUDOPS_DEPLOY_TELEGRAM=1
 
 Set the flag to 0 and restart to disable. Never share the credential files.
 
+### Local stability test
+
+Start the blue-green lab and deployment observability stack above first.
+Use Ubuntu with Python 3.12, cgroup v2 and the same local Docker engine.
+Keep the WSL terminal open for the entire test. After updating the exporter
+or dashboard, follow the deployment observability setup to reload both.
+
+```bash
+make soak-test SOAK_SECONDS=60 SOAK_RPS=15
+make soak-test
+```
+
+The first command runs a one-minute trial. The default runs for 15 minutes
+at 15 requests per second. Choose 30–3600 seconds and 1–40 requests per
+second. Only one run can hold the local lock. The target is always the
+local Nginx health endpoint on port 18082. No warehouse data is written.
+
+Watch [Grafana](http://127.0.0.1:3000/d/cloudops-soak/cloudops-soak)
+during the test. Each five-second sample includes CPU (100% is one core),
+memory including cache in MiB, latency and throughput. Docker inspections
+run separately every 15 seconds and at the end. A skipped request means
+the generator missed a deadline or all eight workers were busy.
+
+A wrong slot, bad response, changed container, unhealthy inspection,
+window p95 above one second, throughput below 90% of target or missing
+final Grafana sample fails the run. After setup, each run writes a
+`report.md` with a time-specific Grafana link and `latencies-ms.json`
+under `.cloudops-history/soaks/<UTC timestamp>/`. Runs with samples
+also include `samples.csv`. Reports stay outside Git. The exporter
+ignores samples older than 45 seconds.
+
 ### Repeatable local rollback drill
 
 Run `make rollback-drill` in the local blue-green lab. Both slots must be
