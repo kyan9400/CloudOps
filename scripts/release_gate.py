@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from scripts import performance, soak
+from scripts import performance, recovery, soak
 from scripts.canary import Stage
 
 
@@ -49,6 +49,10 @@ def main(phase, directory, slot, project, port="18082"):
         raise ValueError("Invalid deployment slot")
     os.environ.update(SOAK_SECONDS="30", SOAK_RPS="15")
     folder = Path(directory)
+    if phase == "recovery":
+        if recovery.verify(folder, slot) != "verified":
+            raise SystemExit("Restored route needs investigation")
+        return
     reference = folder / "baseline.json"
     stage = Stage(slot, int(phase[6:])) if phase.startswith("stage-") else None
     expected = None if stage and stage.percent < 100 else slot

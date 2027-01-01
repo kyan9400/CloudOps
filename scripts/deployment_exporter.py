@@ -10,7 +10,7 @@ from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 
-from scripts.deployment_history import OUTCOMES, read, recent
+from scripts.deployment_history import OUTCOMES, read, recent, rollback_summary
 
 DB = Path("/history/deployments.sqlite3")
 app = FastAPI(title="CloudOps deployment history")
@@ -57,6 +57,67 @@ class DeploymentMetrics:
             latest.add_metric([], row[0])
             finished.add_metric([], row[1])
         yield from (counts, seconds, latest, finished)
+
+
+def rollback_reports(db):
+    with closing(read(db)) as conn:
+        row = conn.execute("""SELECT run, attempt, finished FROM deployments
+            WHERE source='agent' AND outcome='rolled_back' AND finished IS NOT NULL
+            ORDER BY finished DESC LIMIT 1""").fetchone()
+    if row:
+        yield (
+            "agent",
+            row[2],
+            rollback_summary(db.parent / "releases" / f"{row[0]}-{row[1]}"),
+        )
+    latest = None
+    for marker in db.parent.glob("perf-drill-*/result"):
+        try:
+            if marker.read_text().strip() != "rolled_back":
+                continue
+            stamp = marker.stat().st_mtime
+        except OSError:
+            continue
+        if latest is None or stamp > latest[0]:
+            latest = (stamp, marker.parent)
+    if latest:
+        yield "drill", latest[0], rollback_summary(latest[1])
+
+
+class RollbackMetrics:
+    def collect(self):
+        info = GaugeMetricFamily(
+            "cloudops_rollback_info",
+            "Latest rollback assessment by source",
+            labels=["scope", "status", "diagnosis", "recovery_diagnosis"],
+        )
+        when = GaugeMetricFamily(
+            "cloudops_rollback_timestamp_seconds",
+            "Latest recorded rollback time",
+            labels=["scope"],
+        )
+        latency = GaugeMetricFamily(
+            "cloudops_rollback_p95_ms",
+            "Latest rollback p95 in milliseconds",
+            labels=["scope", "phase"],
+        )
+        stage = GaugeMetricFamily(
+            "cloudops_rollback_stage_percent",
+            "Last measured candidate share target",
+            labels=["scope"],
+        )
+        for scope, stamp, data in rollback_reports(DB):
+            info.add_metric(
+                [scope, data["status"], data["diagnosis"], data["recovery_diagnosis"]],
+                1,
+            )
+            when.add_metric([scope], stamp)
+            if data["stage"]:
+                stage.add_metric([scope], data["stage"])
+            for key in ("baseline", "candidate", "restored"):
+                if data[key] is not None:
+                    latency.add_metric([scope, key], data[key])
+        yield from (info, when, latency, stage)
 
 
 class SoakMetrics:
@@ -109,4 +170,5 @@ def metrics():
     registry = CollectorRegistry()
     registry.register(DeploymentMetrics(DB))
     registry.register(SoakMetrics())
+    registry.register(RollbackMetrics())
     return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)

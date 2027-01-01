@@ -507,18 +507,844 @@
       }
     },
     {
+      "id": 10,
+      "type": "row",
+      "title": "Latest automatic rollback",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Performance recovery",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"agent\"}",
+          "legendFormat": "{{status}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Canary assessment",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 6,
+        "y": 14,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"agent\"}",
+          "legendFormat": "{{diagnosis}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Last recovery sample",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 15,
+        "y": 14,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"agent\"}",
+          "legendFormat": "{{recovery_diagnosis}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "Baseline p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"agent\",phase=\"baseline\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Candidate p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 5,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"agent\",phase=\"candidate\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Restored p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 10,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"agent\",phase=\"restored\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Last stage",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 15,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_stage_percent{job=\"deployments\",scope=\"agent\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "Recorded",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 19,
+        "y": 18,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_timestamp_seconds{job=\"deployments\",scope=\"agent\"} * 1000",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Latest isolated rollback drill",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Performance recovery",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"drill\"}",
+          "legendFormat": "{{status}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Canary assessment",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 6,
+        "y": 23,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"drill\"}",
+          "legendFormat": "{{diagnosis}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Last recovery sample",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 15,
+        "y": 23,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_info{job=\"deployments\",scope=\"drill\"}",
+          "legendFormat": "{{recovery_diagnosis}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Baseline p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"drill\",phase=\"baseline\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "Candidate p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 5,
+        "y": 27,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"drill\",phase=\"candidate\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "Restored p95",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 10,
+        "y": 27,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_p95_ms{job=\"deployments\",scope=\"drill\",phase=\"restored\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 1,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "stat",
+      "title": "Last stage",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 15,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_stage_percent{job=\"deployments\",scope=\"drill\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "stat",
+      "title": "Recorded",
+      "description": "Latest recorded rollback for this source. Diagnoses are estimates. A restored route can still be slow.",
+      "gridPos": {
+        "x": 19,
+        "y": 27,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cloudops"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cloudops_rollback_timestamp_seconds{job=\"deployments\",scope=\"drill\"} * 1000",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "decimals": 0,
+          "noValue": "No record",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "id": 9,
       "type": "text",
       "title": "Deployment history",
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 31,
         "w": 24,
-        "h": 4
+        "h": 5
       },
       "options": {
         "mode": "markdown",
-        "content": "**[Latest 20 attempts](http://127.0.0.1:19102/deployments)**  ·  [Warehouse dashboard](/d/cloudops/cloudops-warehouse)  ·  [GitHub Actions](https://github.com/kyan9400/CloudOps/actions)\n\nSummary panels include completed deployments and local rollback drills. Journal imports use estimated durations. The duration chart starts when Prometheus first scraped the exporter."
+        "content": "**[Latest 20 attempts](http://127.0.0.1:19102/deployments)**  ·  [Warehouse dashboard](/d/cloudops/cloudops-warehouse)  ·  [GitHub Actions](https://github.com/kyan9400/CloudOps/actions)\n\nSummary panels include completed deployments and local rollback drills. Journal imports use estimated durations. The duration chart starts when Prometheus first scraped the exporter.\n\nRecovery requires two consecutive passing windows. Stage is the last measured target. The two rollback sections show the latest result for each source independently of the selected time range."
       }
     }
   ]

@@ -184,6 +184,9 @@ except ValueError:
                 [[ $(docker inspect -f '{{.State.Health.Status}}' "$DRILL_ORIGINAL") == healthy ]]
             fi
             report_result rolled_back
+            if [[ -n $perf_dir ]]; then
+                performance_gate recovery "$old" || echo "Recovery not confirmed. Keeping original route." >&2
+            fi
             exit 1
         }
         trap rollback EXIT
