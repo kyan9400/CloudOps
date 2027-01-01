@@ -470,6 +470,33 @@ These hints never override rollout thresholds. Check other workloads and
 repeat under comparable load before assigning a root cause. The health
 endpoint alone cannot establish recovery of warehouse transactions.
 
+### Recovery in Grafana and Telegram
+
+Open [CloudOps Deployments](http://127.0.0.1:3000/d/cloudops-deployments/cloudops-deployments).
+The two recovery sections show the latest automatic rollback and latest
+isolated performance drill separately, even outside the selected time range.
+An empty section means no matching record is available. Check the recorded
+time before treating an older assessment as current.
+
+The exporter matches the latest agent rollback in SQLite to its run and
+attempt directory. It reads the newest isolated drill with a rolled-back
+result separately. Version-mismatch drills and journal imports do not supply
+performance samples. Retain the release folders with the database. A missing
+recovery report shows Unverified. Older runs can lack diagnostic labels.
+The last sample describes one window. The recovery verdict uses the series.
+
+- `cloudops_rollback_info` carries status, canary and final recovery assessments.
+- `cloudops_rollback_p95_ms` compares baseline, candidate and restored latency.
+- `cloudops_rollback_stage_percent` shows the last completed stage target.
+- `cloudops_rollback_timestamp_seconds` identifies when the rollback was recorded.
+
+Each metric uses `scope="agent"` or `scope="drill"`. With the existing
+`CLOUDOPS_DEPLOY_TELEGRAM=1` setting the agent includes the matching
+summary in its single rollback message after recovery checks finish.
+Isolated performance drills do not automatically send Telegram messages.
+Reload the deployment exporter and idle agent after updating their Python
+modules. Grafana reloads the provisioned dashboard file automatically.
+
 ### Test promotion and rollback
 
 Run these separately with a healthy digest-pinned CloudOps GHCR image on

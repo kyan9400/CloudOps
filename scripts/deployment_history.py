@@ -1,6 +1,7 @@
 """Persist one row per automatic deployment attempt. Times are UTC epoch seconds."""
 
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -49,6 +50,101 @@ def recent(db):
                 "SELECT * FROM deployments ORDER BY started DESC LIMIT 20"
             )
         ]
+
+
+DIAGNOSES = {
+    "candidate_suspected": "Candidate suspected",
+    "host_pressure_suspected": "Host pressure suspected",
+    "mixed": "Candidate and host pressure",
+    "within_limits": "Within limits",
+    "slower_than_control": "Slower than original",
+    "inconclusive": "Inconclusive",
+}
+
+
+def _report(path):
+    try:
+        data = json.loads(path.read_text())
+    except (ValueError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _latency(sample):
+    value = sample.get("p95_ms")
+    return (
+        value
+        if type(value) in (int, float) and 0 < value < 1e9 and math.isfinite(value)
+        else None
+    )
+
+
+def _diagnosis(sample):
+    return DIAGNOSES.get(str(sample.get("diagnosis")), "Unknown")
+
+
+def rollback_summary(folder):
+    """Only expose bounded labels and numeric data from one matching attempt."""
+    report = _report(folder / "recovery-report.json")
+    samples = report.get("samples")
+    if (
+        not isinstance(samples, list)
+        or len(samples) > 3
+        or not all(isinstance(row, dict) for row in samples)
+    ):
+        samples = []
+    status = "Unverified"
+    valid = all(
+        _latency(row) is not None and isinstance(row.get("failures"), list)
+        for row in samples
+    )
+    if valid and len(samples) >= 2:
+        passed = all(
+            row["failures"] == [] and row.get("diagnosis") == "within_limits"
+            for row in samples[-2:]
+        )
+        if report.get("status") == "verified" and passed:
+            status = "Verified"
+        elif report.get("status") == "degraded" and len(samples) == 3 and not passed:
+            status = "Degraded"
+    last = samples[-1] if samples else {}
+    stage = None
+    candidate = {}
+    for share in (100, 50, 25, 10):
+        path = folder / f"stage-{share}.json"
+        if path.is_file():
+            stage = share
+            candidate = _report(path)
+            break
+    return {
+        "status": status,
+        "stage": stage,
+        "diagnosis": _diagnosis(candidate),
+        "recovery_diagnosis": _diagnosis(last),
+        "baseline": _latency(_report(folder / "baseline.json")),
+        "candidate": _latency(candidate),
+        "restored": _latency(last),
+    }
+
+
+def rollback_message(summary):
+    lines = ["Route restored", f"Performance recovery · {summary['status']}"]
+    if summary["stage"]:
+        lines.append(
+            f"Last measured stage {summary['stage']}% · {summary['diagnosis']}"
+        )
+    for key, label in (
+        ("baseline", "Baseline"),
+        ("candidate", "Candidate"),
+        ("restored", "Last recovery check"),
+    ):
+        if summary[key] is not None:
+            lines.append(f"{label} p95 · {summary[key]:.1f} ms")
+    if summary["restored"] is not None:
+        lines.append(f"Recovery sample · {summary['recovery_diagnosis']}")
+    if summary["status"] != "Verified":
+        lines.append("Check the original service and host load.")
+    return "\n".join(lines)
 
 
 def notify(text):
@@ -129,6 +225,9 @@ def record(db, run, attempt, revision, image, *, drill=False):
                         f"main · {revision[:12]} · {elapsed:.1f} s\n"
                         f"https://github.com/kyan9400/CloudOps/actions/runs/{run}"
                     )
+                    if outcome == "rolled_back":
+                        folder = db.parent / "releases" / f"{run}-{attempt}"
+                        message += "\n" + rollback_message(rollback_summary(folder))
                 accepted = notify(message)
                 if accepted:
                     print(
