@@ -52,7 +52,7 @@ def baseline(path):
     print("Saved baseline:", path)
 
 
-def check(path):
+def check(path, *, evidence=None):
     if not path.is_file():
         raise SystemExit(
             "Run make perf-baseline first with the same SOAK_SECONDS and SOAK_RPS."
@@ -61,6 +61,8 @@ def check(path):
     validate(reference)
     folder, current = run()
     failures = compare(reference, current)
+    if evidence is not None:
+        evidence.write_text(json.dumps(current))
     report = [
         "# Performance comparison",
         "",

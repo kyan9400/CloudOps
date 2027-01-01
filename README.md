@@ -363,6 +363,27 @@ clock changes before attributing a failure to a release. See `comparison.md`
 next to the candidate's soak report. A failed soak stops before comparison.
 The local check does not change GitHub branch protection or deployment.
 
+### Simulate a slow release
+
+Run `make perf-rollback-drill` with the monitoring stack and a healthy
+digest-pinned CloudOps GHCR release on the regular blue-green route.
+Leave port 18083 free and avoid concurrent soak tests. The drill starts
+a separate Compose project named `cloudops-perf` on localhost. Both slots
+use the current image. Blue runs a temporary wrapper that adds 120 ms to
+GET /health. The image and normal route on 18082 stay unchanged.
+
+Each phase sends 15 requests per second for 30 seconds. The drill records
+a green baseline, routes to blue and runs the performance check. The expected
+candidate **FAIL** triggers the blue-green rollback handler. The drill only
+passes when a latency regression is confirmed, the original green container
+is serving again and the recovery comparison passes. An unexpected pass
+also restores the route but fails the drill.
+
+See `.cloudops-history/perf-drill-*/` for the result and phase identifiers.
+Each phase has a report in `.cloudops-history/soaks/<run>/`. The temporary
+stack is removed at the end. This exercise does not enable performance
+gating for the deployment agent.
+
 ### Repeatable local rollback drill
 
 Run `make rollback-drill` in the local blue-green lab. Both slots must be

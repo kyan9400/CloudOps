@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+project=cloudops-bg
+port=18082
+if [[ ${1:-} == perf-drill ]]; then
+    repo=$(pwd)
+    cd "${2:?Missing isolated drill directory}"
+    [[ $PWD == "$repo"/.cloudops-history/perf-drill-* ]] || exit 2
+    project=cloudops-perf
+    port=18083
+fi
 mkdir -p .blue-green
 exec 9<.blue-green
 flock -n 9 || exit 2
-dc() { docker compose -p cloudops-bg -f compose.blue-green.yaml "$@"; }
+dc() { docker compose -p "$project" -f compose.blue-green.yaml "$@"; }
 proxy() { dc exec -T proxy "$@" </dev/null; }
 report_result() {
     if [[ -n ${CLOUDOPS_DEPLOY_RESULT:-} ]]; then
@@ -18,17 +27,23 @@ route() {
     mv .blue-green/next.conf .blue-green/active.conf
 }
 check() {
-    python3 - "$1" <<'PY'
+    python3 - "$1" "$port" <<'PY'
 import json, sys, time, urllib.request
+# During a reload old workers can still serve a previous route.
+consecutive = 0
 for _ in range(25):
+    matched = False
     try:
-        with urllib.request.urlopen("http://127.0.0.1:18082/health", timeout=1) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[2]}/health", timeout=1) as r:
             if (r.status == 200 and r.headers.get("X-CloudOps-Slot") == sys.argv[1]
                     and json.load(r) == {"status": "ok"}):
-                print("Verified active slot", sys.argv[1])
-                sys.exit(0)
+                matched = True
     except (OSError, ValueError):
         pass
+    consecutive = consecutive + 1 if matched else 0
+    if consecutive == 5:
+        print("Verified active slot", sys.argv[1], "on five consecutive requests")
+        sys.exit(0)
     time.sleep(0.1)
 sys.exit("Route verification failed")
 PY
@@ -65,10 +80,15 @@ case ${1:-} in
         dc up -d --wait --wait-timeout 60 blue green </dev/null
         dc up -d --wait --wait-timeout 60 proxy </dev/null
         check blue ;;
-    blue|green|deploy|drill)
+    blue|green|deploy|drill|perf-drill)
         old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
         [[ $old == blue || $old == green ]] || exit 2
         target=$1
+        if [[ $1 == perf-drill ]]; then
+            [[ $old == green ]] || exit 2
+            check "$old"
+            target=blue
+        fi
         if [[ $1 == drill ]]; then
             check "$old"
             target=green
@@ -146,6 +166,11 @@ except ValueError:
         proxy nginx -t
         proxy nginx -s reload
         check "$target"
+        if [[ $1 == perf-drill ]]; then
+            (cd "$repo" && python3 -m scripts.performance_drill check "$OLDPWD")
+            echo "Unexpected performance pass, restoring original route" >&2
+            exit 2
+        fi
         if [[ $1 == drill ]]; then
             verify_release
             echo "Drill failed to induce a mismatch" >&2

@@ -97,3 +97,7 @@ soak-test:
 .PHONY: perf-baseline perf-check
 perf-baseline perf-check:
 	env -u PYTHONPATH python3 -u -m scripts.performance $(@:perf-%=%)
+
+.PHONY: perf-rollback-drill
+perf-rollback-drill:
+	env -u PYTHONPATH python3 -u -m scripts.performance_drill

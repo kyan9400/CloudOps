@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import urlopen
 
+PORT = 18082
+PROJECT = "cloudops-bg"
 ROOT = Path(".cloudops-history")
 SNAPSHOT = ROOT / "soak.json"
 GRAFANA = "http://127.0.0.1:3000"
@@ -23,13 +25,13 @@ DASHBOARD = "cloudops-soak"
 
 def request(expected=None):
     start = time.monotonic()
-    conn = http.client.HTTPConnection("127.0.0.1", 18082, timeout=3)
+    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=3)
     try:
         conn.request("GET", "/health")
         response = conn.getresponse()
         slot = response.getheader("X-CloudOps-Slot")
         if slot not in ("green", "blue") or (expected and slot != expected):
-            raise RuntimeError("Unexpected Nginx slot")
+            raise RuntimeError(f"Unexpected Nginx slot {slot!r}, expected {expected!r}")
         if response.status != 200 or json.loads(response.read()) != {"status": "ok"}:
             raise RuntimeError(f"Bad health response (HTTP {response.status})")
         return slot, (time.monotonic() - start) * 1000
@@ -43,7 +45,7 @@ def inspect(slot):
         env.setdefault("DOCKER_HOST", "unix:///run/cloudops-docker.sock")
     data = json.loads(
         subprocess.check_output(
-            ["docker", "inspect", f"cloudops-bg-{slot}-1", "cloudops-bg-proxy-1"],
+            ["docker", "inspect", f"{PROJECT}-{slot}-1", f"{PROJECT}-proxy-1"],
             env=env,
             timeout=12,
         )

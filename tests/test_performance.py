@@ -79,3 +79,25 @@ def test_failed_soak_is_never_a_baseline(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="unhealthy"):
         perf.baseline(path)
     assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "code,outcome,p95,passed",
+    [
+        (1, "rolled_back", 140, True),
+        (1, "rolled_back", 21, False),
+        (1, "unchanged", 140, False),
+        (0, "rolled_back", 140, False),
+    ],
+)
+def test_drill_requires_latency_and_rollback(tmp_path, code, outcome, p95, passed):
+    from scripts.performance_drill import verify
+
+    (tmp_path / "result").write_text(outcome)
+    (tmp_path / "baseline.json").write_text(json.dumps(BASE))
+    (tmp_path / "candidate.json").write_text(json.dumps(sample(p95_ms=p95)))
+    if passed:
+        assert verify(tmp_path, code) == BASE
+    else:
+        with pytest.raises(RuntimeError):
+            verify(tmp_path, code)
