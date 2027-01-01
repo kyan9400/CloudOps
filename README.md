@@ -308,6 +308,105 @@ Environment=CLOUDOPS_DEPLOY_TELEGRAM=1
 
 Set the flag to 0 and restart to disable. Never share the credential files.
 
+### Local stability test
+
+Start the blue-green lab and deployment observability stack above first.
+Use Ubuntu with Python 3.12, cgroup v2 and the same local Docker engine.
+Keep the WSL terminal open for the entire test. After updating the exporter
+or dashboard, follow the deployment observability setup to reload both.
+
+```bash
+make soak-test SOAK_SECONDS=60 SOAK_RPS=15
+make soak-test
+```
+
+The first command runs a one-minute trial. The default runs for 15 minutes
+at 15 requests per second. Choose 30–3600 seconds and 1–40 requests per
+second. Only one run can hold the local lock. The target is always the
+local Nginx health endpoint on port 18082. No warehouse data is written.
+
+Watch [Grafana](http://127.0.0.1:3000/d/cloudops-soak/cloudops-soak)
+during the test. Each five-second sample includes CPU (100% is one core),
+memory including cache in MiB, latency and throughput. Docker inspections
+run separately every 15 seconds and at the end. A skipped request means
+the generator missed a deadline or all eight workers were busy.
+
+A wrong slot, bad response, changed container, unhealthy inspection,
+window p95 above one second, throughput below 90% of target or missing
+final Grafana sample fails the run. After setup, each run writes a
+`report.md` with a time-specific Grafana link and `latencies-ms.json`
+under `.cloudops-history/soaks/<UTC timestamp>/`. Runs with samples
+also include `samples.csv`. Reports stay outside Git. The exporter
+ignores samples older than 45 seconds.
+
+### Detect a performance regression locally
+
+Use the same machine and a similar background workload for both runs.
+On a known-good release, run the first command once. After deploying the
+candidate, run the second command with identical settings.
+
+```bash
+make perf-baseline SOAK_SECONDS=60 SOAK_RPS=15
+make perf-check SOAK_SECONDS=60 SOAK_RPS=15
+```
+
+Both commands run the live soak test. Omitting the settings uses 900 seconds
+and 15 requests per second. The baseline lives in
+`.cloudops-history/baselines/` under a filename keyed by workload, rate
+and duration. Archive the file before intentionally collecting a new baseline.
+Only successful runs can become a baseline.
+
+A check exits nonzero when p95 latency rises by at least **both** 25% and
+5 ms, or successful wall-clock throughput falls by more than 10%. These
+local thresholds are starting points. Investigate background load and
+clock changes before attributing a failure to a release. See `comparison.md`
+next to the candidate's soak report. A failed soak stops before comparison.
+The standalone comparison does not change traffic or GitHub branch protection.
+
+### Performance checks during agent deployments
+
+The local watcher now requires the deployment exporter, Prometheus and
+the Grafana soak dashboard for a release that changes the active image.
+Restart the watcher after updating its code with
+`systemctl --user restart cloudops-agent` while no rollout is in progress.
+Keep this checkout on a revision containing the gate while the watcher runs.
+
+1. After checking the standby, measure the current route at 15 requests per
+   second for 30 seconds. A failed baseline leaves the original route active.
+2. Switch traffic provisionally and verify the new version. Repeat the same
+   measurement on the new route, including the final Grafana sample.
+3. A regression or an incomplete check restores the previous route. The
+   rollback marker requires five consecutive good responses and the same
+   healthy original container. A pass requires another version check.
+
+The candidate serves real local traffic during the comparison. This checks
+GET /health only. Avoid concurrent manual soak tests. A busy test lock or
+missing metrics can reject the attempt. The watcher records an attempt
+before deployment and will not retry it automatically. Inspect the agent
+journal, deployment history and `.cloudops-history/releases/<run>-<attempt>/`.
+The baseline and candidate JSON files point to the corresponding soak
+reports by run ID. Unchanged images and manual slot switches skip the gate.
+
+### Simulate a slow release
+
+Run `make perf-rollback-drill` with the monitoring stack and a healthy
+digest-pinned CloudOps GHCR release on the regular blue-green route.
+Leave port 18083 free and avoid concurrent soak tests. The drill starts
+a separate Compose project named `cloudops-perf` on localhost. Both slots
+use the current image. Blue runs a temporary wrapper that adds 120 ms to
+GET /health. The image and normal route on 18082 stay unchanged.
+
+Each phase sends 15 requests per second for 30 seconds. The drill records
+a green baseline, routes to blue and runs the performance check. The expected
+candidate **FAIL** triggers the blue-green rollback handler. The drill only
+passes when a latency regression is confirmed, the original green container
+is serving again and the recovery comparison passes. An unexpected pass
+also restores the route but fails the drill.
+
+See `.cloudops-history/perf-drill-*/` for the result and phase identifiers.
+Each phase has a report in `.cloudops-history/soaks/<run>/`. The temporary
+stack is removed at the end. The drill and the agent use the same performance check.
+
 ### Repeatable local rollback drill
 
 Run `make rollback-drill` in the local blue-green lab. Both slots must be

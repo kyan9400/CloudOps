@@ -89,3 +89,15 @@ gitops-drift-drill:
 .PHONY: gitops-promote
 gitops-promote:
 	env -u PYTHONPATH python3 -u -m scripts.gitops_promote
+
+.PHONY: soak-test
+soak-test:
+	env -u PYTHONPATH python3 -u -m scripts.soak
+
+.PHONY: perf-baseline perf-check
+perf-baseline perf-check:
+	env -u PYTHONPATH python3 -u -m scripts.performance $(@:perf-%=%)
+
+.PHONY: perf-rollback-drill
+perf-rollback-drill:
+	env -u PYTHONPATH python3 -u -m scripts.performance_drill

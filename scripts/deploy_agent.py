@@ -180,6 +180,9 @@ def poll(apply, version):
             env=dict(
                 os.environ,
                 CLOUDOPS_DEPLOY_RESULT=str(marker),
+                CLOUDOPS_PERF_DIR=str(
+                    history.DB.parent / "releases" / f"{rid}-{attempt}"
+                ),
                 IMAGE_REF=ref,
                 IMAGE_ID=image,
                 API_VERSION=version,

@@ -129,6 +129,7 @@ services:
       - ./monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/cloudops.yml:ro
       - ./monitoring/dashboard.json:/etc/cloudops/dashboard.json:ro
       - ./monitoring/deployments.json:/etc/cloudops/deployments.json:ro
+      - ./monitoring/soak.json:/etc/cloudops/soak.json:ro
     depends_on:
       - prometheus
 
