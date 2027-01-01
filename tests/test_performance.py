@@ -95,7 +95,7 @@ def test_drill_requires_latency_and_rollback(tmp_path, code, outcome, p95, passe
 
     (tmp_path / "result").write_text(outcome)
     (tmp_path / "baseline.json").write_text(json.dumps(BASE))
-    (tmp_path / "candidate.json").write_text(json.dumps(sample(p95_ms=p95)))
+    (tmp_path / "stage-10.json").write_text(json.dumps(sample(p95_ms=p95)))
     if passed:
         assert verify(tmp_path, code) == BASE
     else:

@@ -84,14 +84,17 @@ def percentile(values, p):
     return round(sorted(values)[math.ceil(len(values) * p) - 1], 3) if values else 0
 
 
-def load(slot, rate, duration, counts, times, stop):
+def load(slot, rate, duration, counts, times, stop, stage=None):
     # Docker inspection runs separately so it cannot pause request scheduling.
     pending = set()
 
     def collect(done):
         for future in done:
             try:
-                times.append(future.result()[1])
+                served, latency = future.result()
+                if stage:
+                    stage.add(served, latency)
+                times.append(latency)
             except Exception:
                 counts["errors"] += 1
                 raise
@@ -109,7 +112,7 @@ def load(slot, rate, duration, counts, times, stop):
             if len(pending) >= 8 or time.monotonic() - due >= 1 / rate:
                 counts["skipped"] += 1
             else:
-                pending.add(pool.submit(request, slot))
+                pending.add(pool.submit(request, None if stage else slot))
         collect(pending)
         time.sleep(max(0, start + duration - time.monotonic()))
 
@@ -146,7 +149,7 @@ def verify_containers(initial, current, row):
         raise RuntimeError("Container changed or restarted")
 
 
-def measure(slot, initial, rate, duration, started, rows, counts, times):
+def measure(slot, initial, rate, duration, started, rows, counts, times, stage=None):
     prev = resources(initial)
     last = time.monotonic()
     cursor = 0
@@ -156,7 +159,7 @@ def measure(slot, initial, rate, duration, started, rows, counts, times):
         # Keep the scheduler in a separate thread and stop it on guard failures.
         stop = threading.Event()
         with ThreadPoolExecutor(max_workers=1) as worker:
-            task = worker.submit(load, slot, rate, duration, counts, times, stop)
+            task = worker.submit(load, slot, rate, duration, counts, times, stop, stage)
             try:
                 while True:
                     try:
@@ -190,6 +193,8 @@ def measure(slot, initial, rate, duration, started, rows, counts, times):
                         )
                         row[name + "_ram"] = round(ram / 1048576, 3)
                         row[name + "_restarts"] = initial[name][2]
+                    if stage:
+                        row.update(stage.metrics())
                     rows.append(row)
                     publish(row)
                     prev, last, cursor = current, now, end
@@ -213,21 +218,47 @@ def measure(slot, initial, rate, duration, started, rows, counts, times):
         if check:
             verify_containers(initial, check.result(), rows[-1])
     verify_containers(initial, inspect(slot), rows[-1])
-    request(slot)
+    request(None if stage else slot)
+    if stage:
+        stage.validate()
     if len(times) < rate * duration * 0.9:
         raise RuntimeError("Throughput below 90% of target")
     verify_metrics(rows[-1]["timestamp"])
 
 
-def report(folder, started, slot, image, rate, duration, rows, times, counts, status):
+def report(
+    folder,
+    started,
+    slot,
+    image,
+    rate,
+    duration,
+    rows,
+    times,
+    counts,
+    status,
+    stage=None,
+):
     end = int(time.time() * 1000)
     link = f"{GRAFANA}/d/{DASHBOARD}/cloudops-soak?from={int(started * 1000)}&to={end}"
+    route = f"Local GET /health through {slot} · `{image}`"
+    if stage:
+        split = stage.metrics()
+        (folder / "split.json").write_text(json.dumps(split))
+        (folder / "candidate-ms.json").write_text(json.dumps(stage.candidate))
+        (folder / "original-ms.json").write_text(json.dumps(stage.original))
+        route = (
+            f"Canary target {stage.percent}% to {slot} · `{image}`\n\n"
+            f"Candidate {len(stage.candidate)} requests ({split['actual_percent']}%) · "
+            f"p95 {split['candidate_p95_ms']} ms · Original {len(stage.original)} requests\n\n"
+            "The soak status and timings below cover both slots. See comparison.md for the promotion decision."
+        )
     summary = [
         "# CloudOps soak test",
         "",
         f"**{status}**",
         "",
-        f"Local GET /health through {slot} · `{image}`",
+        route,
         f"Target {rate} requests/s for {duration} seconds",
         f"Passed {len(times)} · Errors {counts['errors']} · Skipped {counts['skipped']}",
         f"Median {percentile(times, 0.5)} ms · p95 {percentile(times, 0.95)} ms · p99 {percentile(times, 0.99)} ms",
@@ -268,12 +299,14 @@ def settings():
     return rate, duration
 
 
-def main():
+def main(stage=None):
     rate, duration = settings()
     ROOT.mkdir(exist_ok=True)
     with (ROOT / "soak.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         slot, _ = request()
+        if stage:
+            slot = stage.target
         containers = inspect(slot)
         grafana("dashboards/uid/" + DASHBOARD)
         started = time.time()
@@ -290,7 +323,9 @@ def main():
             f"Testing {slot} at {rate}/s for {duration}s. {GRAFANA}/d/{DASHBOARD}/cloudops-soak"
         )
         try:
-            measure(slot, containers, rate, duration, started, rows, counts, times)
+            measure(
+                slot, containers, rate, duration, started, rows, counts, times, stage
+            )
             status = "PASS · no restarts"
         except Exception as exc:
             if rows:
@@ -310,6 +345,7 @@ def main():
                 times,
                 counts,
                 status,
+                stage,
             )
 
         return folder, {

@@ -4,11 +4,13 @@ set -euo pipefail
 repo=$(pwd)
 project=cloudops-bg
 port=18082
-if [[ ${1:-} == perf-drill ]]; then
+if [[ ${1:-} == perf-drill || ${1:-} == canary-drill ]]; then
     cd "${2:?Missing isolated drill directory}"
     [[ $PWD == "$repo"/.cloudops-history/perf-drill-* ]] || exit 2
     project=cloudops-perf
-    port=18083
+    address=$(docker compose -p cloudops-perf -f compose.blue-green.yaml port proxy 8080)
+    [[ $address =~ ^127\.0\.0\.1:([0-9]+)$ ]] || exit 2
+    port=${BASH_REMATCH[1]}
 fi
 mkdir -p .blue-green
 exec 9<.blue-green
@@ -21,7 +23,11 @@ report_result() {
     fi
 }
 route() {
-    printf 'set $slot %s;\n' "$1" > .blue-green/next.conf
+    if [[ -n ${2:-} ]]; then
+        printf 'set $slot $to_%s_%s;\nadd_header X-CloudOps-Stage %s always;\n' "$1" "$2" "$2" > .blue-green/next.conf
+    else
+        printf 'set $slot %s;\n' "$1" > .blue-green/next.conf
+    fi
     # Nginx runs as UID 101. Only the slot directive needs to be public.
     chmod 0644 .blue-green/next.conf
     mv .blue-green/next.conf .blue-green/active.conf
@@ -35,7 +41,8 @@ for _ in range(25):
     matched = False
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[2]}/health", timeout=1) as r:
-            if (r.status == 200 and r.headers.get("X-CloudOps-Slot") == sys.argv[1]
+            header = "X-CloudOps-Stage" if sys.argv[1].isdigit() else "X-CloudOps-Slot"
+            if (r.status == 200 and r.headers.get(header) == sys.argv[1]
                     and json.load(r) == {"status": "ok"}):
                 matched = True
     except (OSError, ValueError):
@@ -80,11 +87,11 @@ case ${1:-} in
         dc up -d --wait --wait-timeout 60 blue green </dev/null
         dc up -d --wait --wait-timeout 60 proxy </dev/null
         check blue ;;
-    blue|green|deploy|drill|perf-drill)
+    blue|green|deploy|drill|perf-drill|canary-drill)
         old=$(awk '{print $3}' .blue-green/active.conf | tr -d ';')
         [[ $old == blue || $old == green ]] || exit 2
         target=$1
-        if [[ $1 == perf-drill ]]; then
+        if [[ $1 == perf-drill || $1 == canary-drill ]]; then
             [[ $old == green ]] || exit 2
             check "$old"
             target=blue
@@ -147,14 +154,14 @@ except ValueError:
         fi
         mode=$1
         perf_dir=
-        if [[ $mode == perf-drill ]]; then
+        if [[ $mode == perf-drill || $mode == canary-drill ]]; then
             perf_dir=$PWD
         elif [[ $mode == deploy ]]; then
             perf_dir=${CLOUDOPS_PERF_DIR:-}
         fi
         performance_gate() {
             (cd "$repo" && env -u PYTHONPATH python3 -u -m scripts.release_gate \
-                "$1" "$perf_dir" "$2" "$project")
+                "$1" "$perf_dir" "$2" "$project" "$port")
         }
         if [[ -n $perf_dir ]]; then
             original=$(dc ps -q "$old")
@@ -181,6 +188,19 @@ except ValueError:
         }
         trap rollback EXIT
         trap 'exit 1' INT TERM
+        if [[ -n $perf_dir ]]; then
+            for share in 10 25 50; do
+                echo "Canary: $share% to $target"
+                route "$target" "$share"
+                proxy nginx -t
+                proxy nginx -s reload
+                check "$share"
+                performance_gate "stage-$share" "$target"
+                [[ $(dc ps -q "$old") == "$original" ]]
+                [[ $(dc ps -q "$target") == "$container" ]]
+            done
+            echo "Canary: 100% to $target"
+        fi
         route "$target"
         proxy nginx -t
         proxy nginx -s reload
@@ -203,12 +223,12 @@ with urllib.request.urlopen("http://127.0.0.1:18082/version", timeout=3) as resp
 PYTHON
         fi
         if [[ -n $perf_dir ]]; then
-            performance_gate check "$target"
+            performance_gate stage-100 "$target"
             if [[ $mode == perf-drill ]]; then
                 echo "Unexpected performance pass, restoring original route" >&2
                 exit 2
             fi
-            verify_release
+            if [[ $mode == deploy ]]; then verify_release; fi
         fi
         trap - EXIT INT TERM ;;
     stop) dc down </dev/null ;;
