@@ -427,6 +427,49 @@ The release directory contains `attempts/stage-<percent>-<number>.json`
 for each completed comparison. Each run ID links to the raw soak data and
 `comparison.md`. The top-level stage file retains the latest measurement.
 
+### Verify performance after a canary rollback
+
+The controller restores the original route first. A performance-gated
+rollback then runs up to three 30-second windows at 15 requests/s through
+Nginx while the deployment lock remains held. It checks the original image,
+slot, container stability, p95 and successful throughput against the same
+baseline. Traffic stays on the original version throughout.
+
+Read `recovery-report.json` under
+`.cloudops-history/releases/<run>-<attempt>/` or in the isolated drill folder.
+
+- `verified` requires two consecutive passing windows.
+- `degraded` means three valid windows did not establish stable recovery.
+- `unverified` means the check could not complete. Inspect the agent logs
+  and soak reports. Treat a missing report as unconfirmed.
+
+The history outcome `rolled_back` records the route change. The deployment
+still fails and the controller never reintroduces the rejected release.
+The version-mismatch drill has no performance baseline and checks routing only.
+
+Compare `attempts/stage-*.json` with the recovery samples. Linux PSI
+`some` totals give the percent of elapsed time when at least one task was
+waiting for a resource during the run, including setup and verification.
+Initial lab warning levels are 50% CPU wait or 5% memory wait. These are
+host-wide signals, distinct from container CPU utilization.
+
+- `candidate_suspected` means the candidate is slow against both the
+  baseline and the concurrent original, which remains within its latency
+  limit. Both slots need at least 20 responses for this comparison.
+- `mixed` means the candidate is slower than both references and the host
+  also shows pressure. Investigate both.
+- `host_pressure_suspected` means a failed comparison coincides with high
+  pressure without clear evidence of excess candidate latency.
+- `inconclusive` means insufficient evidence to attribute the slowdown.
+  At 100% traffic and during recovery there is no concurrent control.
+- `slower_than_control` flags a candidate that passed against the baseline
+  but was slower than the concurrent original by at least 25% and 5 ms.
+- `within_limits` means the performance comparison passed.
+
+These hints never override rollout thresholds. Check other workloads and
+repeat under comparable load before assigning a root cause. The health
+endpoint alone cannot establish recovery of warehouse transactions.
+
 ### Test promotion and rollback
 
 Run these separately with a healthy digest-pinned CloudOps GHCR image on
@@ -440,9 +483,9 @@ on its original route.
 - `make canary-retry-drill` simulates 120 ms latency on green and adds
   250 ms to blue only for the first measurement. The test checks that the
   first 10% sample fails and the next two pass before promotion.
-- `make perf-rollback-drill` adds 120 ms to the blue health endpoint.
+- `make perf-rollback-drill` adds 550 ms to the blue health endpoint.
   Expect two failed comparisons at 10%, automatic restoration of green and
-  a passing recovery measurement. The overall drill then exits successfully.
+  two consecutive passing recovery measurements. The overall drill then exits successfully.
 
 Each drill removes its temporary stack. Results remain in
 `.cloudops-history/perf-drill-*/` and `.cloudops-history/soaks/<run>/`.

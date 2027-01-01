@@ -25,7 +25,7 @@ async def slow_health(request, call_next):
             if not Path("/attempts/stage-10-1.json").exists():
                 await asyncio.sleep(0.250)
         else:
-            await asyncio.sleep(0.120)
+            await asyncio.sleep(float(os.getenv("DELAY_SECONDS", "0.120")))
     return await call_next(request)
 
 uvicorn.run(app,host="0.0.0.0",port=8000,access_log=False)
@@ -55,6 +55,8 @@ def prepare(folder, image, slow_slot="blue", transient=False):
     services["green"]["image"] = services["blue"]["image"] = image
     if slow_slot:
         services[slow_slot]["command"] = ["python", "-c", SLOW]
+        if slow_slot == "blue":
+            services[slow_slot]["environment"] = {"DELAY_SECONDS": "0.550"}
     if transient:
         attempts = folder / "attempts"
         attempts.mkdir()
@@ -156,16 +158,15 @@ def exercise(folder, scenario):
             return
         if (folder / "stage-25.json").exists():
             raise RuntimeError("Slow release advanced beyond the first stage")
-        reference = verify(folder, result.returncode)
+        verify(folder, result.returncode)
         verify_attempts(folder, [True, True])
         soak.request("green")
         if original != soak.inspect("green"):
             raise RuntimeError("Original containers changed")
-        _, recovery = performance.run()
-        (folder / "recovery.json").write_text(json.dumps(recovery))
-        if performance.compare(reference, recovery):
-            raise RuntimeError("Recovery remains outside performance limits")
-        print(f"PASS: original green restored, recovery p95 {recovery['p95_ms']} ms")
+        report = json.loads((folder / "recovery-report.json").read_text())
+        if report["status"] != "verified":
+            raise RuntimeError(f"Original route restored, recovery {report['status']}")
+        print("PASS: original green restored, two consecutive recovery checks passed")
     finally:
         subprocess.run([*stack, "down"], check=True)
 

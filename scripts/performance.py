@@ -4,7 +4,7 @@ import json
 import math
 import sys
 
-from scripts import soak
+from scripts import pressure, soak
 
 ROOT = soak.ROOT / "baselines"
 
@@ -38,9 +38,14 @@ def compare(reference, current):
 
 
 def run(stage=None):
+    start = pressure.snapshot()
     folder, result = soak.main(stage)
+    result["pressure"] = pressure.pressure(start, pressure.snapshot())
     if stage:
         result.update(stage.metrics())
+        result["original_p95_ms"] = (
+            soak.percentile(stage.original, 0.95) if len(stage.original) >= 20 else None
+        )
         result["aggregate_p95_ms"] = result["p95_ms"]
         result["p95_ms"] = result["candidate_p95_ms"]
         print(
@@ -72,6 +77,9 @@ def check(path, *, evidence=None, stage=None):
     validate(reference)
     folder, current = run(stage) if stage else run()
     failures = compare(reference, current)
+    if stage:
+        current["diagnosis"] = pressure.diagnose(reference, current, failures)
+        print(f"Canary diagnosis: {current['diagnosis']}, PSI {current['pressure']}")
     if evidence is not None:
         evidence.write_text(json.dumps(current))
     report = [
