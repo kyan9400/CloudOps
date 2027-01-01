@@ -5,7 +5,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -94,7 +93,6 @@ def exercise(folder):
         )
         soak.request("green")
         original = soak.inspect("green")
-        performance.baseline(folder / "baseline.json")
         result = subprocess.run(
             ["bash", "scripts/blue-green.sh", "perf-drill", str(folder)],
             check=False,
@@ -117,12 +115,6 @@ def main():
     if Path("/run/cloudops-docker.sock").exists():
         os.environ.setdefault("DOCKER_HOST", "unix:///run/cloudops-docker.sock")
     os.environ.update(SOAK_SECONDS="30", SOAK_RPS="15")
-    if sys.argv[1:2] == ["check"]:
-        folder = Path(sys.argv[2])
-        soak.PROJECT, soak.PORT = PROJECT, PORT
-        soak.request("blue")
-        performance.check(folder / "baseline.json", evidence=folder / "candidate.json")
-        return
     soak.ROOT.mkdir(exist_ok=True)
     with (soak.ROOT / "perf-drill.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

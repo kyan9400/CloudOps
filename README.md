@@ -361,7 +361,31 @@ A check exits nonzero when p95 latency rises by at least **both** 25% and
 local thresholds are starting points. Investigate background load and
 clock changes before attributing a failure to a release. See `comparison.md`
 next to the candidate's soak report. A failed soak stops before comparison.
-The local check does not change GitHub branch protection or deployment.
+The standalone comparison does not change traffic or GitHub branch protection.
+
+### Performance checks during agent deployments
+
+The local watcher now requires the deployment exporter, Prometheus and
+the Grafana soak dashboard for a release that changes the active image.
+Restart the watcher after updating its code with
+`systemctl --user restart cloudops-agent` while no rollout is in progress.
+Keep this checkout on a revision containing the gate while the watcher runs.
+
+1. After checking the standby, measure the current route at 15 requests per
+   second for 30 seconds. A failed baseline leaves the original route active.
+2. Switch traffic provisionally and verify the new version. Repeat the same
+   measurement on the new route, including the final Grafana sample.
+3. A regression or an incomplete check restores the previous route. The
+   rollback marker requires five consecutive good responses and the same
+   healthy original container. A pass requires another version check.
+
+The candidate serves real local traffic during the comparison. This checks
+GET /health only. Avoid concurrent manual soak tests. A busy test lock or
+missing metrics can reject the attempt. The watcher records an attempt
+before deployment and will not retry it automatically. Inspect the agent
+journal, deployment history and `.cloudops-history/releases/<run>-<attempt>/`.
+The baseline and candidate JSON files point to the corresponding soak
+reports by run ID. Unchanged images and manual slot switches skip the gate.
 
 ### Simulate a slow release
 
@@ -381,8 +405,7 @@ also restores the route but fails the drill.
 
 See `.cloudops-history/perf-drill-*/` for the result and phase identifiers.
 Each phase has a report in `.cloudops-history/soaks/<run>/`. The temporary
-stack is removed at the end. This exercise does not enable performance
-gating for the deployment agent.
+stack is removed at the end. The drill and the agent use the same performance check.
 
 ### Repeatable local rollback drill
 

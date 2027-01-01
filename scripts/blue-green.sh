@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+repo=$(pwd)
 project=cloudops-bg
 port=18082
 if [[ ${1:-} == perf-drill ]]; then
-    repo=$(pwd)
     cd "${2:?Missing isolated drill directory}"
     [[ $PWD == "$repo"/.cloudops-history/perf-drill-* ]] || exit 2
     project=cloudops-perf
@@ -146,6 +146,21 @@ except ValueError:
             exit 1
         fi
         mode=$1
+        perf_dir=
+        if [[ $mode == perf-drill ]]; then
+            perf_dir=$PWD
+        elif [[ $mode == deploy ]]; then
+            perf_dir=${CLOUDOPS_PERF_DIR:-}
+        fi
+        performance_gate() {
+            (cd "$repo" && env -u PYTHONPATH python3 -u -m scripts.release_gate \
+                "$1" "$perf_dir" "$2" "$project")
+        }
+        if [[ -n $perf_dir ]]; then
+            original=$(dc ps -q "$old")
+            [[ -n $original ]]
+            performance_gate baseline "$old"
+        fi
         rollback() {
             trap - EXIT INT TERM
             echo "Restoring $old" >&2
@@ -153,6 +168,10 @@ except ValueError:
             proxy nginx -t
             proxy nginx -s reload
             check "$old"
+            if [[ -n $perf_dir ]]; then
+                [[ $(dc ps -q "$old") == "$original" ]]
+                [[ $(docker inspect -f '{{.State.Health.Status}}' "$original") == healthy ]]
+            fi
             if [[ $mode == drill ]]; then
                 [[ $(dc ps -q "$old") == "$DRILL_ORIGINAL" ]]
                 [[ $(docker inspect -f '{{.State.Health.Status}}' "$DRILL_ORIGINAL") == healthy ]]
@@ -166,11 +185,6 @@ except ValueError:
         proxy nginx -t
         proxy nginx -s reload
         check "$target"
-        if [[ $1 == perf-drill ]]; then
-            (cd "$repo" && python3 -m scripts.performance_drill check "$OLDPWD")
-            echo "Unexpected performance pass, restoring original route" >&2
-            exit 2
-        fi
         if [[ $1 == drill ]]; then
             verify_release
             echo "Drill failed to induce a mismatch" >&2
@@ -187,6 +201,14 @@ with urllib.request.urlopen("http://127.0.0.1:18082/version", timeout=3) as resp
     if response.status != 200 or (slot, version) != tuple(sys.argv[1:]):
         sys.exit("Release verification failed")
 PYTHON
+        fi
+        if [[ -n $perf_dir ]]; then
+            performance_gate check "$target"
+            if [[ $mode == perf-drill ]]; then
+                echo "Unexpected performance pass, restoring original route" >&2
+                exit 2
+            fi
+            verify_release
         fi
         trap - EXIT INT TERM ;;
     stop) dc down </dev/null ;;

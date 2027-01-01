@@ -154,3 +154,29 @@ def test_unrelated_failure_is_silent(lab, monkeypatch, change):
     agent.poll(True, "0.1.0")
     send.assert_not_called()
     deploy.assert_not_called()
+
+
+def test_agent_performance_rollback_is_recorded_once(lab):
+    import sqlite3
+    from pathlib import Path
+
+    _, deploy = lab
+
+    def reject(cmd, *, env, **kwargs):
+        assert cmd == ["bash", "scripts/blue-green.sh", "deploy"]
+        assert (
+            Path(env["CLOUDOPS_PERF_DIR"])
+            == agent.history.DB.parent / "releases" / "42-1"
+        )
+        Path(env["CLOUDOPS_DEPLOY_RESULT"]).write_text("rolled_back")
+        raise subprocess.CalledProcessError(1, cmd)
+
+    deploy.side_effect = reject
+    with pytest.raises(subprocess.CalledProcessError):
+        agent.poll(True, "0.1.0")
+    agent.poll(True, "0.1.0")
+    deploy.assert_called_once()
+    with sqlite3.connect(agent.history.DB) as db:
+        assert db.execute("select outcome from deployments").fetchall() == [
+            ("rolled_back",)
+        ]
