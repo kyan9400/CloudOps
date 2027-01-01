@@ -109,3 +109,7 @@ canary-drill:
 .PHONY: canary-fix-drill
 canary-fix-drill:
 	env -u PYTHONPATH python3 -u -m scripts.performance_drill --scenario fix
+
+.PHONY: canary-retry-drill
+canary-retry-drill:
+	env -u PYTHONPATH python3 -u -m scripts.performance_drill --scenario retry

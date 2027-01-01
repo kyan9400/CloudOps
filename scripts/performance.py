@@ -9,6 +9,10 @@ from scripts import soak
 ROOT = soak.ROOT / "baselines"
 
 
+class Regression(SystemExit):
+    """A valid measurement exceeded the configured performance limits."""
+
+
 def validate(result):
     for key in ("p95_ms", "rps", "rate", "duration"):
         value = result.get(key)
@@ -97,7 +101,7 @@ def check(path, *, evidence=None, stage=None):
     (folder / "comparison.md").write_text(text)
     print(text)
     if failures:
-        raise SystemExit("Performance regression detected")
+        raise Regression("Performance regression detected")
 
 
 if __name__ == "__main__":

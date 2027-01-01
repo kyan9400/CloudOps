@@ -13,13 +13,19 @@ from scripts import performance, soak
 
 PROJECT = "cloudops-perf"
 SLOW = """import asyncio
+import os
+from pathlib import Path
 import uvicorn
 from app.main import app
 
 @app.middleware("http")
 async def slow_health(request, call_next):
     if request.url.path == "/health":
-        await asyncio.sleep(0.120)
+        if os.getenv("TEMPORARY_DELAY"):
+            if not Path("/attempts/stage-10-1.json").exists():
+                await asyncio.sleep(0.250)
+        else:
+            await asyncio.sleep(0.120)
     return await call_next(request)
 
 uvicorn.run(app,host="0.0.0.0",port=8000,access_log=False)
@@ -30,7 +36,7 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def prepare(folder, image, slow_slot="blue"):
+def prepare(folder, image, slow_slot="blue", transient=False):
     if not re.fullmatch(r"ghcr\.io/kyan9400/cloudops@sha256:[0-9a-f]{64}", image):
         raise ValueError("Expected a digest-pinned local CloudOps release")
     config = json.loads(
@@ -49,6 +55,15 @@ def prepare(folder, image, slow_slot="blue"):
     services["green"]["image"] = services["blue"]["image"] = image
     if slow_slot:
         services[slow_slot]["command"] = ["python", "-c", SLOW]
+    if transient:
+        attempts = folder / "attempts"
+        attempts.mkdir()
+        attempts.chmod(0o755)
+        services["blue"].update(
+            command=["python", "-c", SLOW],
+            environment={"TEMPORARY_DELAY": "1"},
+            volumes=[f"{attempts}:/attempts:ro"],
+        )
     proxy = services["proxy"]
     proxy["ports"] = ["127.0.0.1::8080"]
     routes = folder / ".blue-green"
@@ -75,6 +90,17 @@ def verify(folder, code):
     return reference
 
 
+def verify_attempts(folder, expected):
+    baseline = json.loads((folder / "baseline.json").read_text())
+    paths = sorted((folder / "attempts").glob("stage-10-*.json"))
+    outcomes = [
+        bool(performance.compare(baseline, json.loads(path.read_text())))
+        for path in paths
+    ]
+    if outcomes != expected:
+        raise RuntimeError(f"Unexpected 10% regression results: {outcomes}")
+
+
 def exercise(folder, scenario):
     promote = scenario != "rollback"
     slot, _ = soak.request()
@@ -85,11 +111,13 @@ def exercise(folder, scenario):
         "network", "ls", "-q", "--filter", f"label=com.docker.compose.project={PROJECT}"
     ):
         raise RuntimeError("An existing drill project must be inspected first")
-    slow_slot = {"rollback": "blue", "promote": None, "fix": "green"}[scenario]
+    slow_slot = {"rollback": "blue", "promote": None, "fix": "green", "retry": "green"}[
+        scenario
+    ]
     (folder / "scenario.json").write_text(
         json.dumps({"scenario": scenario, "delayed_slot": slow_slot})
     )
-    stack = prepare(folder, image, slow_slot=slow_slot)
+    stack = prepare(folder, image, slow_slot=slow_slot, transient=scenario == "retry")
     print("Isolated drill:", folder)
     try:
         subprocess.run(
@@ -122,11 +150,14 @@ def exercise(folder, scenario):
                 data = json.loads((folder / f"stage-{percent}.json").read_text())
                 if data["target_percent"] != percent:
                     raise RuntimeError("Missing stage evidence")
+            if scenario == "retry":
+                verify_attempts(folder, [True, False, False])
             print("PASS: blue promoted through all four stages")
             return
         if (folder / "stage-25.json").exists():
             raise RuntimeError("Slow release advanced beyond the first stage")
         reference = verify(folder, result.returncode)
+        verify_attempts(folder, [True, True])
         soak.request("green")
         if original != soak.inspect("green"):
             raise RuntimeError("Original containers changed")
@@ -148,7 +179,9 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         parser = argparse.ArgumentParser()
         parser.add_argument(
-            "--scenario", choices=["rollback", "promote", "fix"], default="rollback"
+            "--scenario",
+            choices=["rollback", "promote", "fix", "retry"],
+            default="rollback",
         )
         args = parser.parse_args()
         folder = Path(tempfile.mkdtemp(prefix="perf-drill-", dir=soak.ROOT.resolve()))

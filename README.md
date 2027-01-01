@@ -377,8 +377,9 @@ with an older bind mount may need recreation before use.
 2. Give the candidate 10%, 25%, 50% and finally 100% of traffic. At every
    step Nginx checks its configuration and reloads. The controller requires
    five consecutive responses confirming the stage, then repeats the 30-second
-   test. Allow about three minutes for the measurements and reloads.
-3. A failure before acceptance restores the original route. The rollback
+   test. Allow about three minutes without retries. Each repeated stage
+   can add two 30-second samples, 15 seconds of waiting and monitoring overhead.
+3. If the stage fails its confirmation checks, restore the original route. The rollback
    marker requires five correct responses and the same healthy original
    container. The final step also checks the release identity.
 
@@ -402,6 +403,30 @@ baseline, stage JSON files and the final candidate. Each run ID points to
 its own soak report, split counts and comparison. Manual slot changes and
 unchanged images skip this rollout.
 
+### Retrying a slow canary stage
+
+Only a completed latency or throughput regression triggers another sample.
+The controller holds the current traffic share and keeps the original
+baseline. Each attempt uses fresh requests and counters.
+
+| Measurements at the same share | Decision |
+|---|---|
+| Pass | Advance immediately |
+| Fail, fail | Roll back after the second failure |
+| Fail, pass, fail | Roll back after the second failure |
+| Fail, pass, pass | Advance after two consecutive passes |
+
+Wait five seconds after the first regression and ten seconds after the
+first recovery. The extra time keeps some traffic on the candidate, even
+at the 100% stage. A request failure, a container change, invalid traffic
+distribution or missing monitoring data aborts the rollout without another
+sample. Baseline collection and standalone `make perf-check` are single runs.
+This does not repeat a failed deployment or change the agent's polling interval.
+
+The release directory contains `attempts/stage-<percent>-<number>.json`
+for each completed comparison. Each run ID links to the raw soak data and
+`comparison.md`. The top-level stage file retains the latest measurement.
+
 ### Test promotion and rollback
 
 Run these separately with a healthy digest-pinned CloudOps GHCR image on
@@ -412,8 +437,11 @@ on its original route.
 - `make canary-drill` tests two healthy copies and requires all four stages.
 - `make canary-fix-drill` simulates removing a 120 ms delay from the original
   green version. Blue runs the unmodified application.
+- `make canary-retry-drill` simulates 120 ms latency on green and adds
+  250 ms to blue only for the first measurement. The test checks that the
+  first 10% sample fails and the next two pass before promotion.
 - `make perf-rollback-drill` adds 120 ms to the blue health endpoint.
-  Expect a failed comparison at 10%, automatic restoration of green and
+  Expect two failed comparisons at 10%, automatic restoration of green and
   a passing recovery measurement. The overall drill then exits successfully.
 
 Each drill removes its temporary stack. Results remain in
