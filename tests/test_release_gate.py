@@ -54,3 +54,18 @@ def test_slow_release_propagates_nonzero_exit(lab, tmp_path):
     gate.performance.check.side_effect = SystemExit("Performance regression detected")
     with pytest.raises(SystemExit, match="regression"):
         gate.main("check", tmp_path, "blue", "cloudops-bg")
+
+
+@pytest.mark.parametrize("share", [10, 25, 50, 100])
+def test_canary_stage_evidence(lab, tmp_path, share):
+    def check(path, *, evidence, stage):
+        assert path == tmp_path / "baseline.json"
+        assert (stage.target, stage.percent) == ("green", share)
+        assert evidence == tmp_path / f"stage-{share}.json"
+        evidence.write_text("{}")
+
+    gate.performance.check.side_effect = check
+    gate.main(f"stage-{share}", tmp_path, "green", "cloudops-bg")
+    expected = "green" if share == 100 else None
+    assert gate.soak.request.call_args_list == [call(expected), call(expected)]
+    assert (tmp_path / "candidate.json").exists() == (share == 100)

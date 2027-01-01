@@ -101,3 +101,11 @@ perf-baseline perf-check:
 .PHONY: perf-rollback-drill
 perf-rollback-drill:
 	env -u PYTHONPATH python3 -u -m scripts.performance_drill
+
+.PHONY: canary-drill
+canary-drill:
+	env -u PYTHONPATH python3 -u -m scripts.performance_drill --scenario promote
+
+.PHONY: canary-fix-drill
+canary-fix-drill:
+	env -u PYTHONPATH python3 -u -m scripts.performance_drill --scenario fix

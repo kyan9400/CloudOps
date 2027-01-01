@@ -33,8 +33,15 @@ def compare(reference, current):
     return failures
 
 
-def run():
-    folder, result = soak.main()
+def run(stage=None):
+    folder, result = soak.main(stage)
+    if stage:
+        result.update(stage.metrics())
+        result["aggregate_p95_ms"] = result["p95_ms"]
+        result["p95_ms"] = result["candidate_p95_ms"]
+        print(
+            f"Canary {stage.percent}%: {result['actual_percent']}% observed, candidate p95 {result['p95_ms']} ms"
+        )
     validate(result)
     (folder / "performance.json").write_text(json.dumps(result, indent=2) + "\n")
     return folder, result
@@ -52,14 +59,14 @@ def baseline(path):
     print("Saved baseline:", path)
 
 
-def check(path, *, evidence=None):
+def check(path, *, evidence=None, stage=None):
     if not path.is_file():
         raise SystemExit(
             "Run make perf-baseline first with the same SOAK_SECONDS and SOAK_RPS."
         )
     reference = json.loads(path.read_text())
     validate(reference)
-    folder, current = run()
+    folder, current = run(stage) if stage else run()
     failures = compare(reference, current)
     if evidence is not None:
         evidence.write_text(json.dumps(current))
@@ -77,6 +84,11 @@ def check(path, *, evidence=None):
         "| Metric | Reference | Candidate | Change |",
         "|---|---:|---:|---:|",
     ]
+    if stage:
+        report[7:7] = [
+            f"Canary {stage.percent}% · observed {current['actual_percent']}% · candidate p95 only · throughput across both slots",
+            "",
+        ]
     for key, title in (("p95_ms", "p95 (ms)"), ("rps", "Successful requests/s")):
         old, new = reference[key], current[key]
         report.append(f"| {title} | {old:.3f} | {new:.3f} | {new / old - 1:+.1%} |")

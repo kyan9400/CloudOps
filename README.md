@@ -363,49 +363,61 @@ clock changes before attributing a failure to a release. See `comparison.md`
 next to the candidate's soak report. A failed soak stops before comparison.
 The standalone comparison does not change traffic or GitHub branch protection.
 
-### Performance checks during agent deployments
+### Canary deployments through Nginx
 
-The local watcher now requires the deployment exporter, Prometheus and
-the Grafana soak dashboard for a release that changes the active image.
-Restart the watcher after updating its code with
-`systemctl --user restart cloudops-agent` while no rollout is in progress.
-Keep this checkout on a revision containing the gate while the watcher runs.
+The local deployment agent uses a canary rollout when the verified image
+changes. Keep the watcher checkout on the version with the canary scripts,
+and use the deployment observability stack above. The proxy needs the current
+`deploy/nginx/nginx.conf`. Check its configuration with
+`docker exec cloudops-bg-proxy-1 nginx -t` after an update. A running container
+with an older bind mount may need recreation before use.
 
-1. After checking the standby, measure the current route at 15 requests per
-   second for 30 seconds. A failed baseline leaves the original route active.
-2. Switch traffic provisionally and verify the new version. Repeat the same
-   measurement on the new route, including the final Grafana sample.
-3. A regression or an incomplete check restores the previous route. The
-   rollback marker requires five consecutive good responses and the same
-   healthy original container. A pass requires another version check.
+1. Measure the original route at 15 requests per second for 30 seconds.
+   A failed baseline leaves the original route in place.
+2. Give the candidate 10%, 25%, 50% and finally 100% of traffic. At every
+   step Nginx checks its configuration and reloads. The controller requires
+   five consecutive responses confirming the stage, then repeats the 30-second
+   test. Allow about three minutes for the measurements and reloads.
+3. A failure before acceptance restores the original route. The rollback
+   marker requires five correct responses and the same healthy original
+   container. The final step also checks the release identity.
 
-The candidate serves real local traffic during the comparison. This checks
-GET /health only. Avoid concurrent manual soak tests. A busy test lock or
-missing metrics can reject the attempt. The watcher records an attempt
-before deployment and will not retry it automatically. Inspect the agent
-journal, deployment history and `.cloudops-history/releases/<run>-<attempt>/`.
-The baseline and candidate JSON files point to the corresponding soak
-reports by run ID. Unchanged images and manual slot switches skip the gate.
+Nginx hashes the request ID with `split_clients`. This applies to all routed
+requests and does not pin a user session to a version. Observed percentages
+are estimates from generated GET /health requests. They will vary. The
+[Grafana dashboard](http://127.0.0.1:3000/d/cloudops-soak/cloudops-soak) shows
+target and observed share plus cumulative candidate p95 per stage. The regular
+soak latency panels represent both slots together. CPU and RAM track the
+candidate and proxy.
 
-### Simulate a slow release
+A stage needs at least 20 candidate responses and a count within four
+binomial standard deviations of the target. At 100% every response must
+come from the candidate. Compare candidate-only p95 and combined throughput
+to the original baseline with the thresholds above. An HTTP error, missing
+final Grafana measurement, changed container or failing comparison stops
+promotion. Keep manual soak tests separate. The agent records an attempt
+before deployment and does not retry it automatically. See the journal,
+deployment history and `.cloudops-history/releases/<run>-<attempt>/` for the
+baseline, stage JSON files and the final candidate. Each run ID points to
+its own soak report, split counts and comparison. Manual slot changes and
+unchanged images skip this rollout.
 
-Run `make perf-rollback-drill` with the monitoring stack and a healthy
-digest-pinned CloudOps GHCR release on the regular blue-green route.
-Leave port 18083 free and avoid concurrent soak tests. The drill starts
-a separate Compose project named `cloudops-perf` on localhost. Both slots
-use the current image. Blue runs a temporary wrapper that adds 120 ms to
-GET /health. The image and normal route on 18082 stay unchanged.
+### Test promotion and rollback
 
-Each phase sends 15 requests per second for 30 seconds. The drill records
-a green baseline, routes to blue and runs the performance check. The expected
-candidate **FAIL** triggers the blue-green rollback handler. The drill only
-passes when a latency regression is confirmed, the original green container
-is serving again and the recovery comparison passes. An unexpected pass
-also restores the route but fails the drill.
+Run these separately with a healthy digest-pinned CloudOps GHCR image on
+the regular lab. All drills use the existing local image, an isolated
+Compose project and a dynamically assigned loopback port. Port 18082 stays
+on its original route.
 
-See `.cloudops-history/perf-drill-*/` for the result and phase identifiers.
-Each phase has a report in `.cloudops-history/soaks/<run>/`. The temporary
-stack is removed at the end. The drill and the agent use the same performance check.
+- `make canary-drill` tests two healthy copies and requires all four stages.
+- `make canary-fix-drill` simulates removing a 120 ms delay from the original
+  green version. Blue runs the unmodified application.
+- `make perf-rollback-drill` adds 120 ms to the blue health endpoint.
+  Expect a failed comparison at 10%, automatic restoration of green and
+  a passing recovery measurement. The overall drill then exits successfully.
+
+Each drill removes its temporary stack. Results remain in
+`.cloudops-history/perf-drill-*/` and `.cloudops-history/soaks/<run>/`.
 
 ### Repeatable local rollback drill
 
